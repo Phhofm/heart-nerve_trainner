@@ -17,9 +17,9 @@ import pytest
 torch = pytest.importorskip("torch")
 safetensors = pytest.importorskip("safetensors")
 
+from hnt.tnerve_arch import TNerve  # noqa: E402
 from hnt.tnerve_runner import load_tnerve, make_fns  # noqa: E402
 from hnt.video import infer_video_temporal  # noqa: E402
-from hnt.tnerve_arch import TNerve  # noqa: E402
 
 
 def _flat(value: int) -> np.ndarray:
@@ -90,7 +90,7 @@ def test_temporal_pipeline_with_blend(tmp_path: Path, ckpt_path) -> None:
     frames = [_flat(10), _flat(10), _flat(10), _flat(200), _flat(200),
               _flat(200)]
     raw = b"".join(f.tobytes() for f in frames)
-    factory, fakes = _factory(raw, raw)  # scan pass + process pass
+    factory, _ = _factory(raw, raw)  # scan pass + process pass
     encoder = _FakeProc()
 
     result = infer_video_temporal(
@@ -115,7 +115,7 @@ def test_temporal_pipeline_with_blend(tmp_path: Path, ckpt_path) -> None:
 def test_static_fn_deterministic_per_frame(ckpt_path) -> None:
     net = load_tnerve(ckpt_path, device="cpu", clip_size=3, dim=8,
                       n_blocks=2)
-    window_fn, static_fn = make_fns(net, device="cpu", clip_size=3)
+    _, static_fn = make_fns(net, device="cpu", clip_size=3)
     frame = _flat(123)
     assert np.array_equal(static_fn(frame, 0), static_fn(frame, 1))
     assert static_fn(frame, 0).shape == (32, 32, 3)

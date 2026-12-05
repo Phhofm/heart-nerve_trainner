@@ -86,7 +86,7 @@ class Paths:
     def venv(self) -> Path:
         return self.data / "venv"
 
-    def ensure(self) -> "Paths":
+    def ensure(self) -> Paths:
         for p in (self.runs, self.datasets, self.logs):
             p.mkdir(parents=True, exist_ok=True)
         return self

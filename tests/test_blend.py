@@ -10,8 +10,8 @@ from hnt.blend import blend_frames, luma_diff, motion_weight
 
 def test_luma_diff_zero_for_identical_and_scale_safe() -> None:
     x = (np.random.rand(8, 8, 3) * 255).astype(np.uint8)
-    assert luma_diff(x, x) == 0.0
-    assert luma_diff(x / 255.0, x / 255.0) == 0.0
+    assert luma_diff(x, x) == 0.0  # NOSONAR(S1244) identical inputs: exact zero by construction
+    assert luma_diff(x / 255.0, x / 255.0) == 0.0  # NOSONAR(S1244) same
     # a bright shift moves luma measurably
     y = x.copy()
     y[:, :, :] = np.clip(y.astype(int) + 60, 0, 255).astype(np.uint8)
@@ -19,8 +19,8 @@ def test_luma_diff_zero_for_identical_and_scale_safe() -> None:
 
 
 def test_motion_weight_ramp() -> None:
-    assert motion_weight(0.0, 0.1, 0.3) == 0.0
-    assert motion_weight(0.5, 0.1, 0.3) == 1.0
+    assert motion_weight(0.0, 0.1, 0.3) == 0.0  # NOSONAR(S1244) ramp endpoint is a literal clamp
+    assert motion_weight(0.5, 0.1, 0.3) == 1.0  # NOSONAR(S1244) same
     assert abs(motion_weight(0.2, 0.1, 0.3) - 0.5) < 1e-9
     with pytest.raises(ValueError):
         motion_weight(0.2, 0.3, 0.3)

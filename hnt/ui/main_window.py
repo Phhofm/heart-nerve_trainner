@@ -7,19 +7,35 @@ the "Get help" dialog (§9.5).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout,
-    QGroupBox, QHBoxLayout, QLabel, QListWidget, QMainWindow, QMessageBox,
-    QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox,
-    QVBoxLayout, QWidget,
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QMainWindow,
+    QMessageBox,
+    QPlainTextEdit,
+    QProgressBar,
+    QPushButton,
+    QScrollArea,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
 )
 
 from .. import __version__
@@ -29,7 +45,7 @@ from ..config_gen import TrainRequest, build_config
 from ..dataset_check import check_dataset
 from ..degradation import DEFAULT_FIDELITY_PRESET, DEFAULT_OTF_PRESET, PRESETS
 from ..diagnostics import help_prompt
-from ..downloader import download_lucid, lucid_hr_dir, lucid_home
+from ..downloader import download_lucid, lucid_home, lucid_hr_dir
 from ..hardware import detect, quiet
 from ..paths import get_paths
 from ..presets import DEFAULT_PROFILE, PROFILES, auto_params, visible_profiles
@@ -62,7 +78,7 @@ class TrainWorker(QThread):
                 self.progress.emit(p)
             ok = (self.runner.proc.returncode == 0) if self.runner.proc else False
             self.done.emit(ok, str(log))
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.done.emit(False, repr(e))
 
 
@@ -78,7 +94,7 @@ class DownloadWorker(QThread):
         try:
             download_lucid(self.dest, on_log=self.line.emit)
             self.done.emit(str(lucid_hr_dir(self.dest)), "")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.done.emit("", repr(e))
 
 
@@ -103,7 +119,8 @@ class RunsDialog(QDialog):
             self.runs_list.addItem(text)
         self.runs_list.currentRowChanged.connect(self._on_select)
 
-        self.detail = QLabel(); self.detail.setWordWrap(True)
+        self.detail = QLabel()
+        self.detail.setWordWrap(True)
         self.iter_spin = QSpinBox()
         self.export_btn = QPushButton("Export checkpoint…")
         self.export_btn.clicked.connect(self._export)
@@ -118,11 +135,13 @@ class RunsDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.addWidget(self.runs_list, 1)
         row = QHBoxLayout()
-        row.addWidget(QLabel("Checkpoint iter:")); row.addWidget(self.iter_spin)
+        row.addWidget(QLabel("Checkpoint iter:"))
+        row.addWidget(self.iter_spin)
         row.addWidget(self.export_btn)
         lay.addLayout(row)
         row2 = QHBoxLayout()
-        row2.addWidget(self.archive_btn); row2.addWidget(self.delete_btn)
+        row2.addWidget(self.archive_btn)
+        row2.addWidget(self.delete_btn)
         row2.addStretch(1)
         lay.addLayout(row2)
         lay.addWidget(self.detail)
@@ -229,7 +248,7 @@ class SetupWorker(QThread):
 
             bootstrap(self.paths, on_log=self.line.emit)
             self.done.emit(True, "")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.done.emit(False, repr(e))
 
 
@@ -264,14 +283,18 @@ class MainWindow(QMainWindow):
 
         header = QVBoxLayout()
         header.setSpacing(6)
-        title = QLabel("BODY Studio"); title.setObjectName("h1")
+        title = QLabel("BODY Studio")
+        title.setObjectName("h1")
         subtitle = QLabel("Train your own super-resolution model — no code.")
         subtitle.setObjectName("subtitle")
         header.addWidget(title)
         header.addWidget(subtitle)
-        chips = QHBoxLayout(); chips.setSpacing(8)
+        chips = QHBoxLayout()
+        chips.setSpacing(8)
         for text in self._hw_chips():
-            chip = QLabel(text); chip.setObjectName("chip"); chips.addWidget(chip)
+            chip = QLabel(text)
+            chip.setObjectName("chip")
+            chips.addWidget(chip)
         chips.addStretch(1)
         header.addLayout(chips)
         root.addLayout(header)
@@ -314,8 +337,8 @@ class MainWindow(QMainWindow):
         self.lucid_btn = QPushButton("Download Lucid dataset (CC0, large)…")
         self.lucid_btn.clicked.connect(self._download_lucid)
         self.degrad = QComboBox()
-        for key, preset in PRESETS.items():
-            self.degrad.addItem(preset.label, key)
+        for deg_key, preset in PRESETS.items():
+            self.degrad.addItem(preset.label, deg_key)
         self.degrad.setCurrentIndex(self.degrad.findData(DEFAULT_FIDELITY_PRESET))
         self.val_hr = self._path_row("(optional) validation HR…", key="val_hr")
         self.val_lr = self._path_row("(optional) validation LR…", key="val_lr")
@@ -330,13 +353,17 @@ class MainWindow(QMainWindow):
         self.pretrain_cb.addItem("From scratch — recommended for most users", None)
         self.pretrain_cb.currentIndexChanged.connect(self._on_pretrain_changed)
         self.pretrain_lbl = QLabel("")
-        self.pretrain_lbl.setObjectName("muted"); self.pretrain_lbl.setWordWrap(True)
+        self.pretrain_lbl.setObjectName("muted")
+        self.pretrain_lbl.setWordWrap(True)
         form.addRow("Warm start", self.pretrain_cb)
         form.addRow(self.pretrain_lbl)
         hint = QLabel("Fields outlined in green are the recommended choices for most users.")
-        hint.setObjectName("muted"); hint.setWordWrap(True)
+        hint.setObjectName("muted")
+        hint.setWordWrap(True)
         form.addRow(hint)
-        self.guide = QLabel(); self.guide.setObjectName("subtitle"); self.guide.setWordWrap(True)
+        self.guide = QLabel()
+        self.guide.setObjectName("subtitle")
+        self.guide.setWordWrap(True)
         form.addRow(self.guide)
         form.addRow("Image source", self.data_mode)
         form.addRow("HR folder (your images)", self.hr)
@@ -353,19 +380,37 @@ class MainWindow(QMainWindow):
         form.addRow("", self.expert)
         self._adv = QGroupBox("Advanced")
         advf = QFormLayout(self._adv)
-        self.batch = QSpinBox(); self.batch.setRange(1, 64); self.batch.setValue(4)
-        self.patch = QSpinBox(); self.patch.setRange(32, 512); self.patch.setSingleStep(32); self.patch.setValue(96)
-        self.iters = QSpinBox(); self.iters.setRange(500, 2_000_000); self.iters.setSingleStep(500); self.iters.setValue(100_000)
-        self.lr_edit = QDoubleSpinBox(); self.lr_edit.setDecimals(6); self.lr_edit.setRange(1e-6, 1e-2); self.lr_edit.setValue(2e-4)
-        self.val_tile = QSpinBox(); self.val_tile.setRange(0, 2048)
-        self.val_tile.setSingleStep(64); self.val_tile.setValue(256)
-        self.val_tile.setToolTip("Validation is tiled to avoid out-of-memory on large images. 0 = whole image.")
-        self.compile_cb = QCheckBox("torch.compile (faster; auto-disabled if it fails)"); self.compile_cb.setChecked(True)
-        self.ckpt_cb = QCheckBox("gradient checkpointing (less VRAM)"); self.ckpt_cb.setChecked(False)
-        for w, lbl in ((self.batch, "Batch"), (self.patch, "Patch (LR)"), (self.iters, "Iterations"),
+        self.batch = QSpinBox()
+        self.batch.setRange(1, 64)
+        self.batch.setValue(4)
+        self.patch = QSpinBox()
+        self.patch.setRange(32, 512)
+        self.patch.setSingleStep(32)
+        self.patch.setValue(96)
+        self.iters = QSpinBox()
+        self.iters.setRange(500, 2_000_000)
+        self.iters.setSingleStep(500)
+        self.iters.setValue(100_000)
+        self.lr_edit = QDoubleSpinBox()
+        self.lr_edit.setDecimals(6)
+        self.lr_edit.setRange(1e-6, 1e-2)
+        self.lr_edit.setValue(2e-4)
+        self.val_tile = QSpinBox()
+        self.val_tile.setRange(0, 2048)
+        self.val_tile.setSingleStep(64)
+        self.val_tile.setValue(256)
+        self.val_tile.setToolTip(
+            "Validation is tiled to avoid out-of-memory on large images. 0 = whole image.")
+        self.compile_cb = QCheckBox("torch.compile (faster; auto-disabled if it fails)")
+        self.compile_cb.setChecked(True)
+        self.ckpt_cb = QCheckBox("gradient checkpointing (less VRAM)")
+        self.ckpt_cb.setChecked(False)
+        for w, lbl in ((self.batch, "Batch"), (self.patch, "Patch (LR)"),
+                       (self.iters, "Iterations"),
                        (self.lr_edit, "Learning rate"), (self.val_tile, "Validation tile")):
             advf.addRow(lbl, w)
-        advf.addRow("", self.compile_cb); advf.addRow("", self.ckpt_cb)
+        advf.addRow("", self.compile_cb)
+        advf.addRow("", self.ckpt_cb)
         self._adv.setVisible(False)
         form.addRow(self._adv)
         self._update_data_mode_availability()
@@ -375,11 +420,16 @@ class MainWindow(QMainWindow):
 
         exp_opts = QGroupBox("Export")
         ef = QFormLayout(exp_opts)
-        self.e_onnx32 = QCheckBox("ONNX fp32"); self.e_onnx32.setChecked(True)
-        self.e_onnx16 = QCheckBox("ONNX fp16"); self.e_onnx16.setChecked(True)
+        self.e_onnx32 = QCheckBox("ONNX fp32")
+        self.e_onnx32.setChecked(True)
+        self.e_onnx16 = QCheckBox("ONNX fp16")
+        self.e_onnx16.setChecked(True)
         self.e_ncnn = QCheckBox("ncnn (NERVE)")
-        ef.addRow(self.e_onnx32); ef.addRow(self.e_onnx16); ef.addRow(self.e_ncnn)
-        openbtn = QPushButton("Open output folder"); openbtn.clicked.connect(self._open_output)
+        ef.addRow(self.e_onnx32)
+        ef.addRow(self.e_onnx16)
+        ef.addRow(self.e_ncnn)
+        openbtn = QPushButton("Open output folder")
+        openbtn.clicked.connect(self._open_output)
         ef.addRow(openbtn)
         form.addRow(exp_opts)
 
@@ -388,9 +438,11 @@ class MainWindow(QMainWindow):
         self.review_btn.clicked.connect(self._review)
         self.runs_btn = QPushButton("Existing runs…")
         self.runs_btn.clicked.connect(self._show_runs)
-        self.train_btn = QPushButton("Train"); self.train_btn.setObjectName("primary")
+        self.train_btn = QPushButton("Train")
+        self.train_btn.setObjectName("primary")
         self.train_btn.clicked.connect(self._train)
-        btnrow.addWidget(self.review_btn); btnrow.addWidget(self.runs_btn)
+        btnrow.addWidget(self.review_btn)
+        btnrow.addWidget(self.runs_btn)
         btnrow.addWidget(self.train_btn)
         form.addRow(btnrow)
 
@@ -399,7 +451,9 @@ class MainWindow(QMainWindow):
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(settings)
-        left = QWidget(); ll = QVBoxLayout(left); ll.setContentsMargins(0, 0, 0, 0)
+        left = QWidget()
+        ll = QVBoxLayout(left)
+        ll.setContentsMargins(0, 0, 0, 0)
         ll.addWidget(scroll)
         cols.addWidget(left, 3)
 
@@ -407,8 +461,11 @@ class MainWindow(QMainWindow):
         dash = QGroupBox("Training")
         dv = QVBoxLayout(dash)
         dv.setSpacing(10)
-        self.prog = QProgressBar(); dv.addWidget(self.prog)
-        self.status = QLabel("idle"); self.status.setObjectName("muted"); dv.addWidget(self.status)
+        self.prog = QProgressBar()
+        dv.addWidget(self.prog)
+        self.status = QLabel("idle")
+        self.status.setObjectName("muted")
+        dv.addWidget(self.status)
         metrics = QHBoxLayout()
         metrics.setSpacing(10)
         self.m_iter = self._metric("Iter", "0")
@@ -422,28 +479,48 @@ class MainWindow(QMainWindow):
         dv.addLayout(metrics)
         self.chart = MetricsChart()
         dv.addWidget(self.chart, 3)
-        self.log = QPlainTextEdit(); self.log.setReadOnly(True)
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
         dv.addWidget(self.log, 1)
-        stop = QPushButton("Stop"); stop.clicked.connect(self._stop)
-        self.tour_btn = QPushButton("Quick tour"); self.tour_btn.clicked.connect(self._show_tour)
-        helpbtn = QPushButton("Get help / report"); helpbtn.clicked.connect(lambda: self._help("manual"))
-        updbtn = QPushButton("Check updates"); updbtn.clicked.connect(self._check_updates)
-        clnbtn = QPushButton("Clean up disk"); clnbtn.clicked.connect(self._cleanup)
-        setupbtn = QPushButton("Set up / repair"); setupbtn.clicked.connect(self._setup_env)
-        inferbtn = QPushButton("Inference…"); inferbtn.clicked.connect(self._open_inference)
-        videobtn = QPushButton("Video…"); videobtn.clicked.connect(self._open_video)
-        expbtn = QPushButton("Export / Convert…"); expbtn.clicked.connect(self._open_export)
-        self.theme_btn = QPushButton(); self.theme_btn.clicked.connect(self._toggle_theme)
+        stop = QPushButton("Stop")
+        stop.clicked.connect(self._stop)
+        self.tour_btn = QPushButton("Quick tour")
+        self.tour_btn.clicked.connect(self._show_tour)
+        helpbtn = QPushButton("Get help / report")
+        helpbtn.clicked.connect(lambda: self._help("manual"))
+        updbtn = QPushButton("Check updates")
+        updbtn.clicked.connect(self._check_updates)
+        clnbtn = QPushButton("Clean up disk")
+        clnbtn.clicked.connect(self._cleanup)
+        setupbtn = QPushButton("Set up / repair")
+        setupbtn.clicked.connect(self._setup_env)
+        inferbtn = QPushButton("Inference…")
+        inferbtn.clicked.connect(self._open_inference)
+        videobtn = QPushButton("Video…")
+        videobtn.clicked.connect(self._open_video)
+        expbtn = QPushButton("Export / Convert…")
+        expbtn.clicked.connect(self._open_export)
+        self.theme_btn = QPushButton()
+        self.theme_btn.clicked.connect(self._toggle_theme)
         self.theme_btn.setToolTip("Switch between the dark and light interface")
         self._update_theme_btn()
-        row = QHBoxLayout(); row.addWidget(stop); row.addWidget(self.tour_btn)
-        row.addWidget(helpbtn); row.addWidget(updbtn)
-        row.addWidget(clnbtn); row.addWidget(setupbtn); row.addWidget(inferbtn)
-        row.addWidget(videobtn); row.addWidget(expbtn); row.addWidget(self.theme_btn)
+        row = QHBoxLayout()
+        row.addWidget(stop)
+        row.addWidget(self.tour_btn)
+        row.addWidget(helpbtn)
+        row.addWidget(updbtn)
+        row.addWidget(clnbtn)
+        row.addWidget(setupbtn)
+        row.addWidget(inferbtn)
+        row.addWidget(videobtn)
+        row.addWidget(expbtn)
+        row.addWidget(self.theme_btn)
         dv.addLayout(row)
         cols.addWidget(dash, 4)
 
-        self.timer = QTimer(self); self.timer.setInterval(1000); self.timer.timeout.connect(self._tick)
+        self.timer = QTimer(self)
+        self.timer.setInterval(1000)
+        self.timer.timeout.connect(self._tick)
 
         link = f'style="color:{theme.active()["ACCENT"]}"'
         footer = QLabel(
@@ -480,18 +557,27 @@ class MainWindow(QMainWindow):
         ]
 
     def _metric(self, label: str, val: str) -> QWidget:
-        w = QWidget(); w.setObjectName("stat")
+        w = QWidget()
+        w.setObjectName("stat")
         w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        v = QVBoxLayout(w); v.setContentsMargins(12, 8, 12, 8); v.setSpacing(1)
-        l = QLabel(label.upper()); l.setObjectName("statlabel")
-        m = QLabel(val); m.setObjectName("metric")
-        v.addWidget(l); v.addWidget(m)
+        v = QVBoxLayout(w)
+        v.setContentsMargins(12, 8, 12, 8)
+        v.setSpacing(1)
+        lbl = QLabel(label.upper())
+        lbl.setObjectName("statlabel")
+        m = QLabel(val)
+        m.setObjectName("metric")
+        v.addWidget(lbl)
+        v.addWidget(m)
         w._val = m  # type: ignore[attr-defined]
         return w
 
     def _path_row(self, placeholder: str, dir_default: bool = True, key: str = "") -> QWidget:
-        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0)
-        combo = QComboBox(); combo.setEditable(True)
+        w = QWidget()
+        h = QHBoxLayout(w)
+        h.setContentsMargins(0, 0, 0, 0)
+        combo = QComboBox()
+        combo.setEditable(True)
         combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         combo.setToolTip("Pick a recent folder, type a path, or press Browse…")
         for p in self._recent.get(key, []):
@@ -501,7 +587,8 @@ class MainWindow(QMainWindow):
         e.setPlaceholderText(placeholder)
         b = QPushButton("Browse…")
         b.clicked.connect(lambda: self._pick(w, dir_default, key))
-        h.addWidget(combo, 1); h.addWidget(b)
+        h.addWidget(combo, 1)
+        h.addWidget(b)
         w._edit = e  # type: ignore[attr-defined]
         w._combo = combo  # type: ignore[attr-defined]
         w._key = key  # type: ignore[attr-defined]
@@ -524,7 +611,7 @@ class MainWindow(QMainWindow):
     def _load_recent(self) -> dict[str, list[str]]:
         try:
             data = json.loads(self._recent_file().read_text())
-        except Exception:  # noqa: BLE001
+        except Exception:
             return {}
         if not isinstance(data, dict):
             return {}
@@ -547,10 +634,8 @@ class MainWindow(QMainWindow):
         paths = [p for p in self._recent.get(key, []) if p != path and Path(p).is_dir()]
         paths.insert(0, path)
         self._recent[key] = paths[:8]
-        try:
+        with contextlib.suppress(OSError):
             self._recent_file().write_text(json.dumps(self._recent, indent=2))
-        except OSError:
-            pass
         row = {"hr": self.hr, "lr": self.lr, "val_hr": self.val_hr,
                "val_lr": self.val_lr, "out": self.out}.get(key)
         if row is not None:
@@ -628,7 +713,7 @@ class MainWindow(QMainWindow):
         """Offer a catalog warm-start matching the chosen model and scale."""
         try:
             entries = load_catalog()
-        except Exception:  # noqa: BLE001 — catalog is optional; scratch training always works
+        except Exception:
             entries = []
         e = warmstart_entry(entries, str(self.model.currentData()), int(self.scale.currentData()))
         want = e.id if e else None
@@ -640,7 +725,7 @@ class MainWindow(QMainWindow):
             self.pretrain_cb.removeItem(1)
         self.pretrain_cb.setCurrentIndex(0)
         self.pretrain_cb.blockSignals(False)
-        self._warmstart_path = None
+        self._warmstart_path: Path | None = None
         self.pretrain_lbl.setText("")
         if e is not None:
             self.pretrain_cb.addItem(f"{e.name} ({e.params:,} params)", e.id)
@@ -676,7 +761,8 @@ class MainWindow(QMainWindow):
         eid = self.pretrain_cb.currentData()
         if eid is None:
             return False
-        if getattr(self, "_pretrain_worker", None) is not None and self._pretrain_worker.isRunning():
+        worker = getattr(self, "_pretrain_worker", None)
+        if worker is not None and worker.isRunning():
             return True  # already fetching
         entries = load_catalog()
         e = next((x for x in entries if x.id == eid), None)
@@ -789,7 +875,7 @@ class MainWindow(QMainWindow):
         req = self._request()
         try:
             cfg = build_config(req, self.paths.repo)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return self._help("config generation", str(e))
         tds = cfg["datasets"]["train"]
         mode = "Automatic (LR generated)" if req.data_mode == "OTF" else "Paired LR + HR"
@@ -861,7 +947,7 @@ class MainWindow(QMainWindow):
                 return  # Train continues automatically once the weights arrive
         try:
             cfg = build_config(req, self.paths.repo)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return self._help("config generation", str(e))
         self.prog.setRange(0, req.iters)
         self.prog.setValue(0)
@@ -880,7 +966,7 @@ class MainWindow(QMainWindow):
         self.timer.start()
 
     def _show_setup_modal(self) -> None:
-        self._setup_modal = SetupModal(self.paths.data)
+        self._setup_modal = SetupModal(self.paths)
         self._setup_modal.show()
 
     def _on_progress(self, p) -> None:
@@ -923,10 +1009,8 @@ class MainWindow(QMainWindow):
         total = 0
         for root, _dirs, files in os.walk(path):
             for name in files:
-                try:
+                with contextlib.suppress(OSError):
                     total += os.path.getsize(os.path.join(root, name))
-                except OSError:
-                    pass
         return total
 
     def _tick_lucid(self) -> None:
@@ -1048,7 +1132,8 @@ class MainWindow(QMainWindow):
             self.status.setText("done — no checkpoint found to export")
             self.guide.setText("Done — no checkpoint was written; check the log.")
             return
-        out_dir = Path(self.out._edit.text()) if self.out._edit.text() else self.paths.data / "outputs"  # type: ignore[attr-defined]
+        text = self.out._edit.text()  # type: ignore[attr-defined]
+        out_dir = Path(text) if text else self.paths.data / "outputs"
         self._exporting = True
         self._refresh_validity()
         self.prog.setRange(0, 0)  # busy while converting/exporting
@@ -1098,8 +1183,9 @@ class MainWindow(QMainWindow):
             try:
                 inst = download_installer(info, self.paths.data / "updates")
                 apply_update(inst)
-                QMessageBox.information(self, "Update", "Installer launched — close the app to finish.")
-            except Exception as e:  # noqa: BLE001
+                QMessageBox.information(
+                    self, "Update", "Installer launched — close the app to finish.")
+            except Exception as e:
                 self._help("update", str(e))
 
     def _cleanup(self) -> None:
@@ -1123,7 +1209,7 @@ class MainWindow(QMainWindow):
 
         try:
             info = check_for_update()
-        except Exception:  # noqa: BLE001
+        except Exception:
             return
         if info is not None:
             self.status.setText(f"Update {info.version} available (button: 'Check updates').")
@@ -1152,7 +1238,7 @@ class MainWindow(QMainWindow):
             return subprocess.run(
                 [py, "-c", "import torch"], capture_output=True, timeout=20, **quiet()
             ).returncode == 0
-        except Exception:  # noqa: BLE001
+        except Exception:
             return False
 
     def _setup_env(self) -> None:

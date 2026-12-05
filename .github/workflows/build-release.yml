@@ -61,6 +61,7 @@ jobs:
         env: { PYTHON: python }
         run: bash packaging/linux/build_portable.sh
       - name: Build AppImage
+        id: appimage
         continue-on-error: true
         env:
           PYTHON: python
@@ -70,6 +71,13 @@ jobs:
             https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
           chmod +x linuxdeploy
           bash packaging/linux/build_appimage.sh
+      - name: AppImage build status
+        if: always()
+        run: |
+          if [ "${{ steps.appimage.outcome }}" != "success" ]; then
+            echo "::warning::AppImage build failed (outcome: ${{ steps.appimage.outcome }}) — release ships portable tar.gz only"
+            echo "AppImage build FAILED (outcome: ${{ steps.appimage.outcome }}); this release ships the portable tar.gz only." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: linux

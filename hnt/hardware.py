@@ -66,36 +66,42 @@ def _smi(exe: str, fields: str) -> str:
     ).stdout.strip()
 
 
+def _query_smi(exe: str) -> tuple[str, bool]:
+    """Query name/vram/driver (+ compute_cap when the driver supports it)."""
+    try:
+        return _smi(exe, "name,memory.total,driver_version,compute_cap"), True
+    except (subprocess.SubprocessError, OSError):
+        return _smi(exe, "name,memory.total,driver_version"), False  # older driver
+
+
+def _parse_gpu(line: str, has_cap: bool) -> GPU | None:
+    parts = [p.strip() for p in line.split(",")]
+    if len(parts) < 3:
+        return None
+    try:
+        vram = float(parts[1]) / 1024.0  # MiB -> GiB
+    except ValueError:
+        vram = 0.0
+    cap = None
+    if has_cap and len(parts) >= 4:
+        try:
+            cap = float(parts[3])
+        except ValueError:
+            cap = None
+    return GPU(name=parts[0], vram_gb=round(vram, 1), driver=parts[2],
+               compute_cap=cap)
+
+
 def _nvidia_smi_query() -> list[GPU]:
     exe = shutil.which("nvidia-smi")
     if not exe:
         return []
     try:
-        out = _smi(exe, "name,memory.total,driver_version,compute_cap")
-        has_cap = True
+        out, has_cap = _query_smi(exe)
     except (subprocess.SubprocessError, OSError):
-        try:
-            out = _smi(exe, "name,memory.total,driver_version")  # older driver
-            has_cap = False
-        except (subprocess.SubprocessError, OSError):
-            return []
-    gpus: list[GPU] = []
-    for line in out.splitlines():
-        parts = [p.strip() for p in line.split(",")]
-        if len(parts) >= 3:
-            try:
-                vram = float(parts[1]) / 1024.0  # MiB -> GiB
-            except ValueError:
-                vram = 0.0
-            cap = None
-            if has_cap and len(parts) >= 4:
-                try:
-                    cap = float(parts[3])
-                except ValueError:
-                    cap = None
-            gpus.append(GPU(name=parts[0], vram_gb=round(vram, 1), driver=parts[2],
-                            compute_cap=cap))
-    return gpus
+        return []
+    parsed = (_parse_gpu(line, has_cap) for line in out.splitlines())
+    return [g for g in parsed if g is not None]
 
 
 def _ram_gb() -> float:

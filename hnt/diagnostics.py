@@ -50,7 +50,7 @@ def _versions(py: str | None) -> str:
             lines.append(f"{key}: {value}")
         if p.returncode != 0:
             lines.append(f"version check stderr: {(p.stdout + p.stderr)[-500:]}")
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         lines.append(f"Training environment: could not inspect ({e})")
     return "\n".join(lines)
 

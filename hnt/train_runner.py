@@ -15,12 +15,11 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterator
 
 from .config_gen import write_config
-
 from .hardware import quiet as _quiet
 
 _ITER_RE = re.compile(r"iter:\s*([0-9]+).*?performance:\s*([0-9.]+)\s*it/s.*?eta:\s*([0-9:\- ]+)",
@@ -146,7 +145,9 @@ class TrainRunner:
                     for line in f:
                         line = _clean(line)
                         if m := _ITER_RE.search(line):
-                            prog.iter, prog.it_s, prog.eta = int(m.group(1)), float(m.group(2)), m.group(3)
+                            prog.iter = int(m.group(1))
+                            prog.it_s = float(m.group(2))
+                            prog.eta = m.group(3)
                         if m := _LOSS_RE.search(line):
                             prog.loss = float(m.group(1))
                         for name, value in parse_metrics(line).items():

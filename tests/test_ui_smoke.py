@@ -81,7 +81,6 @@ def test_theme_switch_recolors_chart_and_persists(qapp, tmp_path):
     except FileNotFoundError:
         pytest.skip("traiNNer checkout not found")
 
-    import hnt.ui.main_window as mw
 
     win = MainWindow()
     win.paths = type(win.paths)(
@@ -172,7 +171,8 @@ def test_inference_window_dnerve_restores_at_input_resolution(qapp):
 
 
 def test_inference_window_colorfix_toggle_off_by_default(qapp, monkeypatch, tmp_path):
-    from PySide6.QtCore import QThread, Signal as QtSignal
+    from PySide6.QtCore import QThread
+    from PySide6.QtCore import Signal as QtSignal
 
     from hnt.paths import find_repo
     from hnt.ui import inference as inf_mod
@@ -463,9 +463,9 @@ def test_video_window_tnerve_enables_blend_with_recommended_default(qapp):
 def test_video_cmd_wiring():
     from hnt.ui.video import video_cmd
 
-    base = dict(model="m.safetensors", input_path="in.mp4",
-                output_path="out.mp4", scale=2, device="cuda", tile=0,
-                codec="libx264", crf=18, overwrite=False, deinterlace=False)
+    base = {"model": "m.safetensors", "input_path": "in.mp4",
+            "output_path": "out.mp4", "scale": 2, "device": "cuda", "tile": 0,
+            "codec": "libx264", "crf": 18, "overwrite": False, "deinterlace": False}
     cmd = video_cmd(arch="tnerve", blend="auto", **base)
     assert cmd[cmd.index("--arch") + 1] == "tnerve"
     assert cmd[cmd.index("--blend") + 1] == "auto"
@@ -625,7 +625,8 @@ def test_warmstart_combo_populates_and_requests_pretrain(qapp, monkeypatch):
     entry = SimpleNamespace(id="nerve_2x", name="NERVE pretrain", params=1800000)
     monkeypatch.setattr(mw, "load_catalog", lambda: [entry])
     monkeypatch.setattr(mw, "warmstart_entry",
-                        lambda entries, model, scale: entry if model == "NERVE" and scale == 2 else None)
+                        lambda entries, model, scale:
+                        entry if model == "NERVE" and scale == 2 else None)
     monkeypatch.setattr(mw.MainWindow, "_cached_pretrain", lambda self, eid: None)
 
     win = MainWindow()
@@ -671,7 +672,8 @@ def test_warmstart_download_gates_train_then_starts(qapp, monkeypatch):
 
     monkeypatch.setattr(mw, "load_catalog", lambda: [entry])
     monkeypatch.setattr(mw, "warmstart_entry",
-                        lambda entries, model, scale: entry if model == "NERVE" and scale == 2 else None)
+                        lambda entries, model, scale:
+                        entry if model == "NERVE" and scale == 2 else None)
     monkeypatch.setattr(mw.MainWindow, "_cached_pretrain", lambda self, eid: None)
     monkeypatch.setattr(mw, "CatalogWorker", FakeWorker)
 

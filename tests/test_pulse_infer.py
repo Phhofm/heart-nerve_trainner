@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("torch")
 pytest.importorskip("safetensors.torch")
 
-from hnt.infer import infer_paths, load_model  # noqa: E402
+from hnt.infer import infer_paths, load_model
 
 REPO = None
 try:

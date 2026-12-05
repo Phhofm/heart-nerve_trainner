@@ -26,11 +26,11 @@ def detect_scene_cuts(frames: Sequence[np.ndarray], threshold: float = 0.35) -> 
     The returned indices are the first frames of new shots. Index 0 is never
     considered a cut because there is no preceding frame.
     """
-    cuts: list[int] = []
-    for i in range(1, len(frames)):
-        if frame_difference(frames[i - 1], frames[i]) >= threshold:
-            cuts.append(i)
-    return cuts
+    return [
+        i
+        for i in range(1, len(frames))
+        if frame_difference(frames[i - 1], frames[i]) >= threshold
+    ]
 
 
 def scene_bounds(cuts: Sequence[int], index: int, total: int) -> tuple[int, int]:

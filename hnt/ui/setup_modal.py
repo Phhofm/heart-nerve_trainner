@@ -1,20 +1,28 @@
 """Training dependency gate: install into the isolated venv with visible progress."""
 from __future__ import annotations
 
-from pathlib import Path
-
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QPlainTextEdit, QProgressBar, QPushButton, QVBoxLayout,
+    QDialog,
+    QHBoxLayout,
+    QPlainTextEdit,
+    QProgressBar,
+    QPushButton,
+    QVBoxLayout,
 )
+
+from ..paths import Paths
 
 
 class SetupWorker(QThread):
     line = Signal(str)
     done = Signal(bool, str)
 
-    def __init__(self, paths: Path):
+    def __init__(self, paths: Paths):
         super().__init__()
+        if not isinstance(paths, Paths):
+            # bootstrap() reads paths.venv — a bare Path crashes mid-setup.
+            raise TypeError(f"SetupWorker needs a Paths object, got {type(paths).__name__}")
         self.paths = paths
 
     def run(self) -> None:
@@ -22,12 +30,12 @@ class SetupWorker(QThread):
             from ..bootstrap import bootstrap
             bootstrap(self.paths, on_log=self.line.emit)
             self.done.emit(True, "")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.done.emit(False, repr(e))
 
 
 class SetupModal(QDialog):
-    def __init__(self, paths: Path) -> None:
+    def __init__(self, paths: Paths) -> None:
         super().__init__()
         self.paths = paths
         self.setWindowTitle("Training dependencies — BODY Studio")

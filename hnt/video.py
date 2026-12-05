@@ -18,9 +18,9 @@ from pathlib import Path
 
 import numpy as np
 
+from .blend import blend_frames, luma_diff, motion_weight
 from .infer import _choose_tile, _run_full, _run_tiled, load_model
 from .temporal import detect_cuts_scaled, plan_windows
-from .blend import blend_frames, luma_diff, motion_weight
 
 
 @dataclass(frozen=True)
@@ -48,7 +48,7 @@ class VideoResult:
 FrameFn = Callable[[np.ndarray, int], np.ndarray]
 WindowFn = Callable[[list[np.ndarray], int], np.ndarray]
 ProgressFn = Callable[[int, int | None], None]
-ProcessFactory = Callable[[list[str]], object]
+ProcessFactory = Callable[[list[str]], subprocess.Popen[bytes]]
 
 
 def parse_video_info(payload: dict) -> VideoInfo:
@@ -245,7 +245,7 @@ def _read_exact(stream, size: int) -> bytes:
     return b"".join(chunks)
 
 
-def _start_process(cmd: list[str]):
+def _start_process(cmd: list[str]) -> subprocess.Popen[bytes]:
     return subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE,
@@ -276,7 +276,7 @@ def _frame_fn_from_model(
 def _finish_process(name: str, proc) -> None:
     try:
         proc.wait()
-    except Exception:  # noqa: BLE001
+    except Exception:
         proc.kill()
         proc.wait()
     if getattr(proc, "returncode", 0) != 0:
@@ -284,7 +284,7 @@ def _finish_process(name: str, proc) -> None:
         try:
             if proc.stderr:
                 stderr = proc.stderr.read()
-        except Exception:  # noqa: BLE001
+        except Exception:
             stderr = b""
         detail = stderr.decode(errors="replace").strip()
         raise RuntimeError(f"{name} failed with code {proc.returncode}: {detail}")
@@ -294,7 +294,7 @@ def _stop_process(proc) -> None:
     try:
         proc.kill()
         proc.wait()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return
 
 
@@ -334,8 +334,12 @@ def infer_video(
     if frame_fn is None and model_path is None:
         raise ValueError("either model_path or frame_fn must be provided")
 
+    if frame_fn is None and model_path is None:
+        raise ValueError("either model_path or frame_fn must be provided")
+
     info = info or probe_video(input_path)
     if frame_fn is None:
+        assert model_path is not None  # guarded above
         frame_fn = _frame_fn_from_model(model_path, arch, scale, device, tile, overlap)
 
     decode_cmd = build_decode_args(info, input_path, deinterlace=deinterlace)
@@ -349,12 +353,14 @@ def infer_video(
     )
     decoder = (decoder_factory or _start_process)(decode_cmd)
     encoder = (encoder_factory or _start_process)(encode_cmd)
+    dec_out = _stream(decoder.stdout, "decoder stdout")
+    enc_in = _stream(encoder.stdin, "encoder stdin")
     frame_bytes = info.width * info.height * 3
     frames = 0
 
     try:
         while True:
-            raw = _read_exact(decoder.stdout, frame_bytes)
+            raw = _read_exact(dec_out, frame_bytes)
             if len(raw) < frame_bytes:
                 break
             frame = np.frombuffer(raw, dtype=np.uint8).reshape(
@@ -365,13 +371,13 @@ def infer_video(
                 raise ValueError(
                     f"model returned shape {out.shape}, expected {frame.shape}"
                 )
-            encoder.stdin.write(np.ascontiguousarray(out, dtype=np.uint8).tobytes())
+            enc_in.write(np.ascontiguousarray(out, dtype=np.uint8).tobytes())
             frames += 1
             if on_progress:
                 on_progress(frames, info.total_frames)
-        encoder.stdin.close()
+        enc_in.close()
         _finish_process("encoder", encoder)
-        decoder.stdout.close()
+        dec_out.close()
         _finish_process("decoder", decoder)
     except Exception:
         _stop_process(decoder)
@@ -384,10 +390,18 @@ def infer_video(
 
 
 
+def _stream(handle, what: str):
+    """Narrow a Popen pipe to a usable stream (PIPE pipes are never None)."""
+    if handle is None:
+        raise RuntimeError(f"{what} unavailable")
+    return handle
+
+
 def _read_all_frames(decoder, frame_bytes: int, info: VideoInfo) -> list[np.ndarray]:
+    stream = _stream(decoder.stdout, "decoder stdout")
     frames: list[np.ndarray] = []
     while True:
-        raw = _read_exact(decoder.stdout, frame_bytes)
+        raw = _read_exact(stream, frame_bytes)
         if len(raw) < frame_bytes:
             break
         frames.append(
@@ -402,7 +416,7 @@ def _decode_pass(make_decoder: ProcessFactory, decode_cmd: list[str],
     try:
         return _read_all_frames(decoder, frame_bytes, info)
     finally:
-        decoder.stdout.close()
+        _stream(decoder.stdout, "decoder stdout").close()
         _finish_process("decoder", decoder)
 
 
@@ -457,12 +471,10 @@ def infer_video_temporal(
         raise ValueError("clip_size must be a positive odd number")
     if out_scale < 1:
         raise ValueError("out_scale must be >= 1")
-    use_blend = blend is not None
-
     def finish(idx: int, temporal_out: np.ndarray,
                cur_frame: np.ndarray) -> np.ndarray:
         """Blend a temporal result toward the static result per motion."""
-        if not use_blend:
+        if blend is None or static_fn is None:  # both-or-neither, guarded above
             return temporal_out
         prev = next((f for k, f in buf if k == idx - 1), None)
         w = (motion_weight(luma_diff(prev, cur_frame), *blend)
@@ -492,6 +504,8 @@ def infer_video_temporal(
                                    overwrite=overwrite, codec=codec, crf=crf)
     decoder = make_decoder(decode_cmd)
     encoder = make_encoder(encode_cmd)
+    dec_out = _stream(decoder.stdout, "decoder stdout")
+    enc_in = _stream(encoder.stdin, "encoder stdin")
     emitted = 0
     next_to_emit = 0
     completed: dict[int, np.ndarray] = {}
@@ -501,7 +515,7 @@ def infer_video_temporal(
         nonlocal emitted, next_to_emit
         while next_to_emit in completed:
             out = completed.pop(next_to_emit)
-            encoder.stdin.write(
+            enc_in.write(
                 np.ascontiguousarray(out, dtype=np.uint8).tobytes()
             )
             emitted += 1
@@ -511,7 +525,7 @@ def infer_video_temporal(
 
     try:
         while True:
-            raw = _read_exact(decoder.stdout, frame_bytes)
+            raw = _read_exact(dec_out, frame_bytes)
             if len(raw) < frame_bytes:
                 break
             frame = np.frombuffer(raw, dtype=np.uint8).reshape(
@@ -553,9 +567,9 @@ def infer_video_temporal(
                 completed[c] = finish(c, out, center_frame)
             emit_ready()
         emit_ready()
-        encoder.stdin.close()
+        enc_in.close()
         _finish_process("encoder", encoder)
-        decoder.stdout.close()
+        dec_out.close()
         _finish_process("decoder", decoder)
     except Exception:
         _stop_process(decoder)

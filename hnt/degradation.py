@@ -94,13 +94,17 @@ PRESETS: dict[str, DegradationPreset] = {
         "Random mix", "Random combination of blur/noise/JPEG/resize.", dict(_REALESRGAN)),
     # --- extra OTF ops (WebP/AVIF/banding/chroma) ---
     "webp": DegradationPreset(
-        "WebP", "Downscale + WebP compression (web images).", {**_CLEAN, "webp_prob": 1.0, "webp_range": [50, 90]}),
+        "WebP", "Downscale + WebP compression (web images).",
+        {**_CLEAN, "webp_prob": 1.0, "webp_range": [50, 90]}),
     "avif": DegradationPreset(
-        "AVIF", "Downscale + AVIF compression (needs Pillow AVIF).", {**_CLEAN, "avif_prob": 1.0, "avif_range": [30, 55]}),
+        "AVIF", "Downscale + AVIF compression (needs Pillow AVIF).",
+        {**_CLEAN, "avif_prob": 1.0, "avif_range": [30, 55]}),
     "banding": DegradationPreset(
-        "Banding", "Gradient banding (low-bit quantization).", {**_CLEAN, "banding_prob": 1.0, "banding_bits": 6, "banding_dither_prob": 0.3}),
+        "Banding", "Gradient banding (low-bit quantization).",
+        {**_CLEAN, "banding_prob": 1.0, "banding_bits": 6, "banding_dither_prob": 0.3}),
     "chroma": DegradationPreset(
-        "Chroma subsampling", "4:2:0 color subsampling (color bleeding).", {**_CLEAN, "chroma_prob": 1.0, "chroma_jitter": 0.3}),
+        "Chroma subsampling", "4:2:0 color subsampling (color bleeding).",
+        {**_CLEAN, "chroma_prob": 1.0, "chroma_jitter": 0.3}),
 }
 
 DEFAULT_OTF_PRESET = "real_esrgan"

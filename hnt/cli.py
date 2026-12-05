@@ -251,7 +251,8 @@ def build_parser() -> argparse.ArgumentParser:
     inf.add_argument("--input", nargs="+", required=True, help="image files and/or folders")
     inf.add_argument("--out", required=True)
     inf.add_argument("--device", default="cuda")
-    inf.add_argument("--tile", type=int, default=0, help="0 = auto by image size; -1 = whole image; else tile px")
+    inf.add_argument("--tile", type=int, default=0,
+                     help="0 = auto by image size; -1 = whole image; else tile px")
     inf.add_argument("--skip-existing", action="store_true")
     inf.add_argument("--colorfix", action="store_true",
                      help="wavelet color match against the input "
@@ -282,7 +283,8 @@ def build_parser() -> argparse.ArgumentParser:
     video.add_argument("--input", required=True)
     video.add_argument("--out", required=True)
     video.add_argument("--device", default="cuda")
-    video.add_argument("--tile", type=int, default=0, help="0 = auto by frame size; -1 = whole frame; else tile px")
+    video.add_argument("--tile", type=int, default=0,
+                       help="0 = auto by frame size; -1 = whole frame; else tile px")
     video.add_argument("--codec", default="libx264")
     video.add_argument("--crf", type=int, default=18)
     video.add_argument("--deinterlace", action="store_true")

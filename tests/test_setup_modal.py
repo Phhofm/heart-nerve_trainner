@@ -10,6 +10,8 @@ import pytest
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import QApplication
 
+from hnt.paths import Paths
+
 
 @pytest.fixture(scope="module")
 def qapp():
@@ -20,7 +22,7 @@ def qapp():
 def test_setup_modal_starts_install_and_reports(qapp, monkeypatch, tmp_path: Path):
     from hnt.ui.setup_modal import SetupModal
 
-    modal = SetupModal(tmp_path)
+    modal = SetupModal(Paths(repo=tmp_path, data=tmp_path / "data"))
     assert modal.back.text() == "Back"
     assert modal.install.text() == "Install & test dependencies"
 
@@ -50,3 +52,37 @@ def test_setup_modal_starts_install_and_reports(qapp, monkeypatch, tmp_path: Pat
     assert "fake install" in modal.log.toPlainText()
     assert modal.install.isEnabled()
     modal.close()
+
+
+def test_worker_rejects_a_bare_path(qapp, tmp_path: Path):
+    """The GUI-setup crash class: bootstrap() reads paths.venv — it needs Paths."""
+    from hnt.ui.setup_modal import SetupWorker
+
+    with pytest.raises(TypeError):
+        SetupWorker(tmp_path)
+
+
+def test_modal_feeds_its_full_paths_to_the_worker(qapp, monkeypatch, tmp_path: Path):
+    from hnt.paths import Paths
+    from hnt.ui.setup_modal import SetupModal
+
+    captured: dict = {}
+
+    class SpyWorker(QThread):
+        line = Signal(str)
+        done = Signal(bool, str)
+
+        def __init__(self, paths):
+            super().__init__()
+            captured["paths"] = paths
+
+        def run(self) -> None:
+            self.done.emit(True, "")
+
+    monkeypatch.setattr("hnt.ui.setup_modal.SetupWorker", SpyWorker)
+    paths = Paths(repo=tmp_path, data=tmp_path / "data")
+    modal = SetupModal(paths)
+    modal._install()
+    assert captured["paths"] is paths
+    assert modal.worker is not None
+    modal.worker.wait(100)

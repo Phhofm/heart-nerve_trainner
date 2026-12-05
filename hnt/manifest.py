@@ -39,7 +39,8 @@ def load_manifest(data_dir: Path) -> dict[str, Pretrain]:
     if f.is_file():
         try:
             for k, v in json.loads(f.read_text()).items():
-                merged[k] = Pretrain(v["path_or_url"], v.get("strict_load", True), v.get("note", ""))
+                merged[k] = Pretrain(v["path_or_url"], v.get("strict_load", True),
+                                     v.get("note", ""))
         except (ValueError, KeyError):
             pass
     return merged

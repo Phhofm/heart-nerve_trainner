@@ -72,7 +72,8 @@ class InferWorker(QThread):
     progress = Signal(int, int)  # (done, total) — parsed from CLI progress lines
     done = Signal(int, int, list)  # (wrote, errors, output paths)
 
-    def __init__(self, model, inputs, out, arch, scale, device, tile, skip_existing=False, colorfix=False):
+    def __init__(self, model, inputs, out, arch, scale, device, tile,
+                 skip_existing=False, colorfix=False):
         super().__init__()
         self.model, self.inputs, self.out = model, inputs, out
         self.arch, self.scale, self.device, self.tile = arch, scale, device, tile
@@ -110,7 +111,7 @@ class InferWorker(QThread):
                 elif wrote_n := parse_wrote(ln):
                     wrote = wrote_n
             p.wait()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.line.emit(f"ERROR: {e}")
             self.done.emit(0, 1, [])
             return
@@ -129,11 +130,13 @@ class CatalogWorker(QThread):
     def run(self) -> None:
         try:
             self.done.emit(str(resolve_model(self.entry, self.cache)), "")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.done.emit("", repr(e))
 
 
 class InferenceWindow(QMainWindow):
+    _catalog_worker: CatalogWorker | None = None
+
     def __init__(self) -> None:
         super().__init__()
         self.paths = get_paths()
@@ -141,7 +144,9 @@ class InferenceWindow(QMainWindow):
         self.resize(800, 620)
 
         root = QVBoxLayout()
-        central = QWidget(); central.setLayout(root); self.setCentralWidget(central)
+        central = QWidget()
+        central.setLayout(root)
+        self.setCentralWidget(central)
 
         box = QGroupBox("Run inference")
         form = QFormLayout(box)
@@ -160,10 +165,14 @@ class InferenceWindow(QMainWindow):
         self.info.setWordWrap(True)
 
         self.model = self._file_row("(optional) custom .safetensors/.pth …")
-        self.arch = QComboBox(); self.arch.addItems(["nerve", "heart", "pulse", "pulse_fast", "dnerve"])
+        self.arch = QComboBox()
+        self.arch.addItems(["nerve", "heart", "pulse", "pulse_fast", "dnerve"])
         self.arch.currentTextChanged.connect(self._on_arch)
-        self.scale = QComboBox(); self.scale.addItems([str(s) for s in SCALES]); self.scale.setCurrentText("2")
-        self.device = QComboBox(); self.device.addItems(["Auto", "CUDA", "CPU"])
+        self.scale = QComboBox()
+        self.scale.addItems([str(s) for s in SCALES])
+        self.scale.setCurrentText("2")
+        self.device = QComboBox()
+        self.device.addItems(["Auto", "CUDA", "CPU"])
         self.tile = QComboBox()
         for label, value in (("Auto (recommended)", 0), ("256", 256), ("512", 512),
                              ("Whole image (may OOM)", -1)):
@@ -174,8 +183,11 @@ class InferenceWindow(QMainWindow):
         for label, fn in (("Add images…", self._add_images),
                           ("Add folder…", self._add_folder),
                           ("Clear", self.inputs.clear)):
-            b = QPushButton(label); b.clicked.connect(fn); irow.addWidget(b)
-        inwrap = QWidget(); inwrap.setLayout(irow)
+            b = QPushButton(label)
+            b.clicked.connect(fn)
+            irow.addWidget(b)
+        inwrap = QWidget()
+        inwrap.setLayout(irow)
 
         self.out = self._dir_row("output folder …")
 
@@ -206,24 +218,33 @@ class InferenceWindow(QMainWindow):
         self.open_out.clicked.connect(self._open_output)
         self.view_ab = QPushButton("A/B viewer")
         self.view_ab.clicked.connect(self._open_viewer)
-        orow.addWidget(self.open_out); orow.addWidget(self.view_ab)
+        orow.addWidget(self.open_out)
+        orow.addWidget(self.view_ab)
         form.addRow("", orow)
-        self.open_out.setEnabled(False); self.view_ab.setEnabled(False)
-        run = QPushButton("Run"); run.setObjectName("primary"); run.clicked.connect(self._run)
+        self.open_out.setEnabled(False)
+        self.view_ab.setEnabled(False)
+        run = QPushButton("Run")
+        run.setObjectName("primary")
+        run.clicked.connect(self._run)
         form.addRow(run)
         self.run_btn = run
         root.addWidget(box)
 
-        self.outputs = QListWidget(); self.outputs.setObjectName("outputlist")
-        self.outputs.setToolTip("Upscaled images produced by this run — double-click to compare A/B")
+        self.outputs = QListWidget()
+        self.outputs.setObjectName("outputlist")
+        self.outputs.setToolTip(
+            "Upscaled images produced by this run — double-click to compare A/B")
         self.outputs.itemDoubleClicked.connect(lambda _item: self._open_viewer())
         self.gallery_cb = QCheckBox("Gallery view (large thumbnails)")
         self.gallery_cb.toggled.connect(self._toggle_gallery)
         root.addWidget(self.outputs, 1)
         root.addWidget(self.gallery_cb)
-        self.log = QPlainTextEdit(); self.log.setReadOnly(True)
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
         root.addWidget(self.log, 1)
-        self.prog = QProgressBar(); self.prog.setRange(0, 1); self.prog.setValue(0)
+        self.prog = QProgressBar()
+        self.prog.setRange(0, 1)
+        self.prog.setValue(0)
         root.addWidget(self.prog)
         self._outputs: list[Path] = []
         self._on_catalog()
@@ -250,7 +271,7 @@ class InferenceWindow(QMainWindow):
         if not e:
             QMessageBox.warning(self, "Catalog", "No catalog model selected.")
             return
-        if getattr(self, "_catalog_worker", None) is not None and self._catalog_worker.isRunning():
+        if self._catalog_worker is not None and self._catalog_worker.isRunning():
             return
         cache = self.paths.data / "models" / e.id
         self.use_catalog.setEnabled(False)
@@ -280,7 +301,8 @@ class InferenceWindow(QMainWindow):
             self.arch.setCurrentText(e.arch)
             self.scale.setCurrentText(str(e.scale))
             self.info.setText(
-                f"{e.params:,} parameters · x{e.scale} · {e.license} · {e.vram_hint} VRAM\n{e.description}"
+                f"{e.params:,} parameters · x{e.scale} · {e.license} · {e.vram_hint} VRAM\n"
+                f"{e.description}"
             )
 
     # ---- helpers ----
@@ -299,19 +321,31 @@ class InferenceWindow(QMainWindow):
                 self.scale.setCurrentText("2")
 
     def _file_row(self, ph: str) -> QWidget:
-        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0)
-        e = QLineEdit(); e.setPlaceholderText(ph)
+        w = QWidget()
+        h = QHBoxLayout(w)
+        h.setContentsMargins(0, 0, 0, 0)
+        e = QLineEdit()
+        e.setPlaceholderText(ph)
         b = QPushButton("Browse…")
-        b.clicked.connect(lambda: self._set(e, QFileDialog.getOpenFileName(self, "Model", filter="Models (*.safetensors *.pth)")[0]))
-        h.addWidget(e); h.addWidget(b); w._edit = e  # type: ignore[attr-defined]
+        b.clicked.connect(
+            lambda: self._set(e, QFileDialog.getOpenFileName(
+                self, "Model", filter="Models (*.safetensors *.pth)")[0]))
+        h.addWidget(e)
+        h.addWidget(b)
+        w._edit = e  # type: ignore[attr-defined]
         return w
 
     def _dir_row(self, ph: str) -> QWidget:
-        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0)
-        e = QLineEdit(); e.setPlaceholderText(ph)
+        w = QWidget()
+        h = QHBoxLayout(w)
+        h.setContentsMargins(0, 0, 0, 0)
+        e = QLineEdit()
+        e.setPlaceholderText(ph)
         b = QPushButton("Browse…")
         b.clicked.connect(lambda: self._set(e, QFileDialog.getExistingDirectory(self, "Folder")))
-        h.addWidget(e); h.addWidget(b); w._edit = e  # type: ignore[attr-defined]
+        h.addWidget(e)
+        h.addWidget(b)
+        w._edit = e  # type: ignore[attr-defined]
         return w
 
     def _set(self, edit: QLineEdit, text: str) -> None:
@@ -319,7 +353,8 @@ class InferenceWindow(QMainWindow):
             edit.setText(text)
 
     def _add_images(self) -> None:
-        files, _ = QFileDialog.getOpenFileNames(self, "Images", filter="Images (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff)")
+        files, _ = QFileDialog.getOpenFileNames(
+            self, "Images", filter="Images (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff)")
         self.inputs.addItems(files)
 
     def _add_folder(self) -> None:
@@ -340,7 +375,8 @@ class InferenceWindow(QMainWindow):
         out = self.out._edit.text()  # type: ignore[attr-defined]
         inputs = [self.inputs.item(i).text() for i in range(self.inputs.count())]
         if not model or not out or not inputs:
-            QMessageBox.warning(self, "Inference", "Pick a model, an output folder, and at least one input.")
+            QMessageBox.warning(self, "Inference",
+                                "Pick a model, an output folder, and at least one input.")
             return
         tile = int(self.tile.currentData())
         device = self._resolve_device()

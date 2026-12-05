@@ -63,7 +63,7 @@ def trainer_deps(repo: Path) -> list[str]:
 
         data = tomllib.loads((repo / "pyproject.toml").read_text())
         return list(data.get("project", {}).get("dependencies", []))
-    except Exception:  # noqa: BLE001
+    except Exception:
         return []
 
 
@@ -134,7 +134,7 @@ def _run(cmd: list[str]) -> tuple[int, str]:
 
 def _system_pythons() -> list[str]:
     """Interpreters we can create the venv from without downloading one."""
-    names = ("python3.12", "python3.11", "python3.10", "python3", "python", "py")
+    names: tuple[str, ...] = ("python3.12", "python3.11", "python3.10", "python3", "python", "py")
     if os.name == "nt":  # Windows: versioned exes have no '3' suffix
         names = ("python.exe", "py", "python3.12", "python3.11", "python3")
     found: list[str] = []

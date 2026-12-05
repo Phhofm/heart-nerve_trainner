@@ -51,7 +51,7 @@ def _verify_sample(paths: list[Path]) -> list[str]:
         try:
             with Image.open(p) as im:
                 im.verify()
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: PERF203 — bounded sample (≤ _SAMPLE_CHECK files)
             bad.append(p.name)
     return bad
 
@@ -60,38 +60,18 @@ def _lq_key(stem: str) -> str:
     return _SCALE_SUFFIX.sub("", stem)
 
 
-def check_dataset(hr_dir: str, lr_dir: str = "", scale: int = 4) -> DatasetReport:
-    """Validate the training folders chosen in the UI/CLI.
-
-    ``lr_dir`` empty means OTF (LR generated on the fly) — only HR is checked.
-    Pair matching accepts both ``img.png`` and ``imgx<scale>.png`` LQ names.
-    """
-    rep = DatasetReport()
-    hr = Path(hr_dir) if hr_dir else None
-    if hr is None or not hr.is_dir():
-        rep.issues.append(Issue("error", f"HR folder not found: {hr_dir}"))
-        return rep
-    hr_imgs = _images(hr)
-    rep.hr_count = len(hr_imgs)
-    if not hr_imgs:
-        rep.issues.append(Issue("error", f"HR folder has no images: {hr_dir}"))
-        return rep
-
-    if not lr_dir:
-        bad = _verify_sample(hr_imgs)
-        if bad:
-            rep.issues.append(Issue("error", "Unreadable HR image(s): " + ", ".join(bad)))
-        return rep
-
+def _check_paired(rep: DatasetReport, hr_imgs: list[Path], lr_dir: str,
+                  scale: int) -> None:
+    """LR-paired mode: folder presence, pair matching, sample verification."""
     lr = Path(lr_dir)
     if not lr.is_dir():
         rep.issues.append(Issue("error", f"LR folder not found: {lr_dir}"))
-        return rep
+        return
     lr_imgs = _images(lr)
     rep.lq_count = len(lr_imgs)
     if not lr_imgs:
         rep.issues.append(Issue("error", f"LR folder has no images: {lr_dir}"))
-        return rep
+        return
 
     if len(hr_imgs) != len(lr_imgs):
         rep.issues.append(Issue(
@@ -121,4 +101,30 @@ def check_dataset(hr_dir: str, lr_dir: str = "", scale: int = 4) -> DatasetRepor
     bad = _verify_sample(hr_imgs) + _verify_sample(lr_imgs)
     if bad:
         rep.issues.append(Issue("error", "Unreadable image(s): " + ", ".join(sorted(set(bad)))))
+
+
+def check_dataset(hr_dir: str, lr_dir: str = "", scale: int = 4) -> DatasetReport:
+    """Validate the training folders chosen in the UI/CLI.
+
+    ``lr_dir`` empty means OTF (LR generated on the fly) — only HR is checked.
+    Pair matching accepts both ``img.png`` and ``imgx<scale>.png`` LQ names.
+    """
+    rep = DatasetReport()
+    hr = Path(hr_dir) if hr_dir else None
+    if hr is None or not hr.is_dir():
+        rep.issues.append(Issue("error", f"HR folder not found: {hr_dir}"))
+        return rep
+    hr_imgs = _images(hr)
+    rep.hr_count = len(hr_imgs)
+    if not hr_imgs:
+        rep.issues.append(Issue("error", f"HR folder has no images: {hr_dir}"))
+        return rep
+
+    if not lr_dir:
+        bad = _verify_sample(hr_imgs)
+        if bad:
+            rep.issues.append(Issue("error", "Unreadable HR image(s): " + ", ".join(bad)))
+        return rep
+
+    _check_paired(rep, hr_imgs, lr_dir, scale)
     return rep

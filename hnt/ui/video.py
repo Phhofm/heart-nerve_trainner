@@ -151,7 +151,7 @@ class VideoWorker(QThread):
                 text=True,
                 bufsize=1,
             )
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.line.emit(f"ERROR: {e}")
             self.done.emit(False, "")
             return
@@ -177,6 +177,8 @@ class VideoWorker(QThread):
 
 class VideoWindow(QMainWindow):
     """Offline video enhancement window for BODY models."""
+
+    _catalog_worker: CatalogWorker | None = None
 
     def __init__(self) -> None:
         super().__init__()
@@ -399,7 +401,7 @@ class VideoWindow(QMainWindow):
         if not entry:
             QMessageBox.warning(self, "Catalog", "No catalog model selected.")
             return
-        if getattr(self, "_catalog_worker", None) is not None and self._catalog_worker.isRunning():
+        if self._catalog_worker is not None and self._catalog_worker.isRunning():
             return
         cache = self.paths.data / "models" / entry.id
         self.use_catalog.setEnabled(False)

@@ -19,7 +19,7 @@ dependencies = [
 # Training/export deps (installed into the isolated venv by the bootstrap, too).
 train = ["torch", "torchvision", "onnx>=1.16", "onnxsim>=0.4", "onnxruntime>=1.17",
          "onnxconverter-common>=1.14", "pnnx", "ncnn"]
-dev = ["pytest>=7"]
+dev = ["pytest>=7", "ruff>=0.17"]
 
 [project.scripts]
 hnt = "hnt.cli:main"
@@ -40,3 +40,28 @@ pythonpath = ["."]
 markers = [
   "slow: long-running end-to-end smoke tests",
 ]
+
+[tool.mypy]
+# torch/numpy/traiNNer stubs aren't installed in the torchless app env;
+# missing-import noise is ignored while all real first-party checks stay on.
+ignore_missing_imports = true
+exclude = ["packaging/vendor", "build", "docs"]
+
+[tool.ruff]
+# Project-canonical lint config: overrides any user-level ruff config so CI
+# and local runs agree. Vendored upstream trainer is excluded from linting.
+line-length = 100
+extend-exclude = ["packaging/vendor", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "PERF", "RUF"]
+ignore = [
+  # RUF001/2/3 flag unicode lookalikes; the hits here are intentional
+  # typography in user-visible strings (en-dashes, ellipses, ½, ×).
+  "RUF001", "RUF002", "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The Qt stylesheet is one big f-string of one-rule-per-line CSS; wrapping a
+# rule would inject newlines/quotes into the generated stylesheet.
+"hnt/ui/theme.py" = ["E501"]

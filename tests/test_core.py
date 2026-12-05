@@ -5,26 +5,28 @@
 
 from __future__ import annotations
 
+import contextlib
+
 import pytest
 
-from hnt.config_gen import ConfigError, TrainRequest, build_config
-from hnt.degradation import PRESETS, get as get_deg
+from hnt.config_gen import TrainRequest, build_config
+from hnt.degradation import PRESETS
+from hnt.degradation import get as get_deg
 from hnt.manifest import DEFAULT, pretrain_for
-from hnt.presets import ARCH, PROFILES, SCALES, auto_params
 from hnt.paths import find_repo
+from hnt.presets import ARCH, PROFILES, SCALES, auto_params
 
 REPO = None
-try:
-    REPO = find_repo()
-except FileNotFoundError:
-    pass  # standalone app repo without the trainer checkout → repo tests skip
+with contextlib.suppress(FileNotFoundError):
+    REPO = find_repo()  # standalone app repo without the trainer checkout → repo tests skip
 
 requires_repo = pytest.mark.skipif(REPO is None, reason="traiNNer-redux checkout not found")
 
 
 def _req(**kw):
-    base = dict(model="NERVE", scale=2, profile="FIDELITY", data_mode="PAIRED",
-                hr_dir="/d/hr", lr_dir="/d/lr", val_hr_dir="/d/vhr", val_lr_dir="/d/vlr")
+    base = {"model": "NERVE", "scale": 2, "profile": "FIDELITY", "data_mode": "PAIRED",
+            "hr_dir": "/d/hr", "lr_dir": "/d/lr",
+            "val_hr_dir": "/d/vhr", "val_lr_dir": "/d/vlr"}
     base.update(kw)
     return TrainRequest(**base)
 
@@ -36,10 +38,12 @@ def _req(**kw):
 def test_build_config_all_combos(model, scale, profile):
     mode = "PAIRED" if profile == "FIDELITY" else "OTF"
     lr = "/d/lr" if mode == "PAIRED" else ""
-    cfg = build_config(_req(model=model, scale=scale, profile=profile, data_mode=mode, lr_dir=lr), REPO)
+    cfg = build_config(
+        _req(model=model, scale=scale, profile=profile, data_mode=mode, lr_dir=lr), REPO)
     assert cfg["scale"] == scale
     assert cfg["network_g"]["type"] == ARCH[model]["type"]
-    assert cfg["datasets"]["train"]["type"] == ("pairedimagedataset" if mode == "PAIRED" else "realesrgandataset")
+    expected = "pairedimagedataset" if mode == "PAIRED" else "realesrgandataset"
+    assert cfg["datasets"]["train"]["type"] == expected
     assert cfg["datasets"]["train"]["dataroot_gt"] == ["/d/hr"]
     assert cfg["path"]["pretrain_network_g"] is None  # none set in the request
 
@@ -127,7 +131,8 @@ def test_python_exe_never_returns_frozen_app_binary(monkeypatch, tmp_path):
     assert bootstrap.python_exe(fake) == str(py)
 
     monkeypatch.setattr(bootstrap, "is_frozen", lambda: False)
-    assert bootstrap.python_exe(SimpleNamespace(venv=tmp_path / "missing")) == bootstrap.sys.executable
+    assert bootstrap.python_exe(
+        SimpleNamespace(venv=tmp_path / "missing")) == bootstrap.sys.executable
 
 
 def test_create_venv_reports_a_useful_error(tmp_path, monkeypatch):
@@ -262,7 +267,7 @@ def test_perceptual_costs_more_vram():
     # GAN profile should not give a *larger* batch than fidelity at same VRAM.
     f = auto_params("HEART", 4, "FIDELITY", 12.0)
     g = auto_params("HEART", 4, "PERCEPTUAL", 12.0)
-    assert g.batch <= f.batch
+    assert g.batch <= f.batch  # NOSONAR(S1244) batch values are integers
 
 
 def test_degradation_presets_exist():

@@ -13,7 +13,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config_gen import TrainRequest, build_config, write_config
+from .config_gen import Model, TrainRequest, build_config, write_config
 from .exporter import export_checkpoint
 from .hardware import detect
 from .paths import Paths
@@ -39,21 +39,44 @@ def _demo_dir(repo: Path) -> Path | None:
     return None
 
 
-def run_selftest(paths: Paths, python_exe: str | None = None, on_log=lambda m: None, model: str = "NERVE") -> SelfTestResult:
-    python_exe = python_exe or sys.executable
-    if model != "NERVE":
-        # Any non-legacy model uses the bundled paired stub as both train and val:
-        # it is a 10-image CC0 set, not a quality benchmark.
-        stub = paths.repo / "datasets/val/hnt_val"
-        hr = stub / "hr"
-        lr = stub / f"lr_x{2}"
-        if not (hr.is_dir() and lr.is_dir() and any(hr.iterdir()) and any(lr.iterdir())):
-            return SelfTestResult(False, "find-demo-data", detail="bundled paired stub dataset missing")
-    else:
+def _selftest_data(paths: Paths, model: str) -> tuple[Path | str, str] | SelfTestResult:
+    """Bundled demo data (hr, lr) for the smoke run; failure result when missing.
+
+    Any non-legacy model uses the bundled paired stub as both train and
+    val: it is a 10-image CC0 set, not a quality benchmark.
+    """
+    if model == "NERVE":
         hr = _demo_dir(paths.repo)
         if hr is None:
             return SelfTestResult(False, "find-demo-data", detail="bundled demo dataset missing")
-        lr = ""
+        return hr, ""
+    stub = paths.repo / "datasets/val/hnt_val"
+    hr, lr = stub / "hr", stub / "lr_x2"
+    if not (hr.is_dir() and lr.is_dir() and any(hr.iterdir()) and any(lr.iterdir())):
+        return SelfTestResult(False, "find-demo-data", detail="bundled paired stub dataset missing")
+    return hr, str(lr)
+
+
+def _export_smoke(res, model: str, tail: str, detail: str) -> SelfTestResult | None:
+    """Map an export result to its first failure, or None when all landed."""
+    if res.safetensors is None:
+        return SelfTestResult(False, "export-safetensors", tail, detail or "no safetensors")
+    if res.onnx_fp32 is None:
+        return SelfTestResult(False, "export-onnx", tail, detail)
+    if res.onnx_fp16 is None:
+        return SelfTestResult(False, "export-onnx-fp16", tail, detail)
+    if model == "NERVE" and res.ncnn_dir is None:
+        return SelfTestResult(False, "export-ncnn", tail, detail)
+    return None
+
+
+def run_selftest(paths: Paths, python_exe: str | None = None, on_log=lambda m: None,
+                 model: Model = "NERVE") -> SelfTestResult:
+    python_exe = python_exe or sys.executable
+    data = _selftest_data(paths, model)
+    if isinstance(data, SelfTestResult):
+        return data
+    hr, lr = data
 
     run_name = "hnt_selftest"
     run_dir = paths.repo / "experiments" / run_name
@@ -63,7 +86,7 @@ def run_selftest(paths: Paths, python_exe: str | None = None, on_log=lambda m: N
     # a valid validation set (Urban100), so nothing else needs patching.
     req = TrainRequest(
         model=model, scale=2, profile="FIDELITY", data_mode="PAIRED" if lr else "OTF",
-        hr_dir=str(hr), lr_dir=str(lr),
+        hr_dir=str(hr), lr_dir=lr,
         batch=2, lq_size=64, iters=_SMOKE_ITERS, name=run_name, use_compile=False,
         amp_bf16=detect().supports_bf16,
     )
@@ -94,15 +117,9 @@ def run_selftest(paths: Paths, python_exe: str | None = None, on_log=lambda m: N
     on_log("Exporting self-test checkpoint …")
     res = export_checkpoint(paths.repo, ckpts[-1], paths.data / "selftest_out", model, 2,
                             fp32=True, fp16=True, ncnn=(model == "NERVE"))
-    detail = "; ".join(res.errors)
-    if res.safetensors is None:
-        return SelfTestResult(False, "export-safetensors", tail, detail or "no safetensors")
-    if res.onnx_fp32 is None:
-        return SelfTestResult(False, "export-onnx", tail, detail)
-    if res.onnx_fp16 is None:
-        return SelfTestResult(False, "export-onnx-fp16", tail, detail)
-    if model == "NERVE" and res.ncnn_dir is None:
-        return SelfTestResult(False, "export-ncnn", tail, detail)
+    failure = _export_smoke(res, model, tail, "; ".join(res.errors))
+    if failure is not None:
+        return failure
 
     # Clean up the temp run + config so the user's machine is left tidy.
     shutil.rmtree(run_dir, ignore_errors=True)

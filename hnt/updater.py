@@ -50,7 +50,7 @@ def check_for_update(manifest_url: str | None = None, timeout: float = 5.0) -> U
     """Return UpdateInfo if a newer version exists, else None (never raises)."""
     url = manifest_url or DEFAULT_MANIFEST_URL
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as r:  # noqa: S310
+        with urllib.request.urlopen(url, timeout=timeout) as r:
             data = json.loads(r.read().decode())
     except Exception:
         return None
@@ -68,7 +68,7 @@ def download_installer(info: UpdateInfo, dest_dir: Path, on_progress=lambda p: N
     dest_dir.mkdir(parents=True, exist_ok=True)
     name = info.url.split("/")[-1] or "update-installer"
     out = dest_dir / name
-    with urllib.request.urlopen(info.url, timeout=60) as r:  # noqa: S310
+    with urllib.request.urlopen(info.url, timeout=60) as r:
         total = int(r.headers.get("Content-Length", 0))
         done = 0
         with out.open("wb") as f:

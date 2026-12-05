@@ -8,7 +8,7 @@ Design rule for beginners: FIDELITY is the default (stable, no GAN). PERCEPTUAL
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 Model = Literal["HEART", "NERVE", "PULSE", "PULSE_fast"]
 Profile = Literal["FIDELITY", "PERCEPTUAL", "MODERN_PERCEPTUAL", "REALWORLD_FIDELITY"]
@@ -33,10 +33,12 @@ class ProfileInfo:
 
 PROFILES: dict[Profile, ProfileInfo] = {
     "FIDELITY": ProfileInfo(
-        "Fidelity", "Cleanest result, fast and stable. Recommended for beginners.", False, False, 1.0
+        "Fidelity", "Cleanest result, fast and stable. Recommended for beginners.",
+        False, False, 1.0,
     ),
     "PERCEPTUAL": ProfileInfo(
-        "Perceptual (GAN)", "Sharper/more natural textures. Advanced: GAN can be unstable.", True, True, 1.6
+        "Perceptual (GAN)", "Sharper/more natural textures. Advanced: GAN can be unstable.",
+        True, True, 1.6,
     ),
     "MODERN_PERCEPTUAL": ProfileInfo(
         "Modern perceptual (experimental)",
@@ -45,13 +47,14 @@ PROFILES: dict[Profile, ProfileInfo] = {
         True, True, 1.9, experimental=True,
     ),
     "REALWORLD_FIDELITY": ProfileInfo(
-        "Real-world fidelity", "Robust to real degradations (blur/noise/JPEG), no GAN.", False, True, 1.15
+        "Real-world fidelity", "Robust to real degradations (blur/noise/JPEG), no GAN.",
+        False, True, 1.15,
     ),
 }
 
 # Arch defaults (mirror the release configs). `window` is the tiling/pad granularity;
 # lq_size must be a multiple of it.
-ARCH = {
+ARCH: dict[str, dict[str, Any]] = {
     "HEART": {"type": "heart", "embed_dim": 180, "depths": [6, 6, 6, 6, 6, 6],
               "rank": 8, "attention_freq": 2, "window": 32},
     "NERVE": {"type": "nerve", "dim": 48, "n_blocks": 16, "window": 8},

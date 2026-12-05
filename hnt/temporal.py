@@ -76,10 +76,7 @@ def detect_cuts_scaled(
         return list(detect_scene_cuts(frames, threshold))
     ratio = long_side / max(h, w)
     size = (max(1, round(w * ratio)), max(1, round(h * ratio)))
-    for f in frames:
-        scaled.append(
-            cv2_resize(f, size)
-        )
+    scaled = [cv2_resize(f, size) for f in frames]
     return list(detect_scene_cuts(scaled, threshold))
 
 

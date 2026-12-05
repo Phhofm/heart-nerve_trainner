@@ -105,8 +105,8 @@ def main() -> int:
 def _verify(param: Path, binf: Path, net, scale: int, dim: int) -> dict:
     """Compare ncnn output with PyTorch on one random 64x64 input."""
     try:
-        import numpy as np
         import ncnn
+        import numpy as np
         import torch
     except ImportError as e:
         return {"skipped": f"ncnn python unavailable: {e}"}

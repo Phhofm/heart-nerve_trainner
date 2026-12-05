@@ -7,7 +7,7 @@ ONNX / TensorRT / ncnn runners are a later addition.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,7 +25,6 @@ class InferResult:
 def load_model(path: str | Path, arch: str = "NERVE", scale: int = 2, device: str = "cuda"):
     """Build the arch and load weights (handles params_ema/params wrappers)."""
     import torch
-
     from traiNNer.archs import build_network
 
     arch = arch.lower()
@@ -36,7 +35,7 @@ def load_model(path: str | Path, arch: str = "NERVE", scale: int = 2, device: st
 
         sd = load_file(str(p))
     else:
-        sd = torch.load(str(p), map_location="cpu", weights_only=False)
+        sd = torch.load(str(p), map_location="cpu", weights_only=True)
     for key in ("params_ema", "params"):
         if isinstance(sd, dict) and key in sd:
             sd = sd[key]
@@ -83,7 +82,8 @@ def _choose_tile(h: int, w: int, requested: int) -> int:
     return 0 if h * w <= 1_200_000 and max(h, w) <= 1280 else 512
 
 
-def _run_tiled(net, img: np.ndarray, scale: int, device: str, tile: int, overlap: int) -> np.ndarray:
+def _run_tiled(net, img: np.ndarray, scale: int, device: str, tile: int,
+               overlap: int) -> np.ndarray:
     """Simple tiled inference with linear overlap blending (seam-reduced)."""
     import torch
 
@@ -136,7 +136,8 @@ def _destination_for(
     return out_dir / rel.parent / f"{src.stem}_{suffix}.png"
 
 
-def match_input_for_output(output: str | Path, inputs: list[str | Path]) -> Path | None:
+def match_input_for_output(output: str | Path,
+                           inputs: Sequence[str | Path]) -> Path | None:
     """Find the input image an output was made from, by filename stem.
 
     Outputs are named ``{stem}_{suffix}.png``; inputs are files and/or folders.
@@ -157,28 +158,16 @@ def match_input_for_output(output: str | Path, inputs: list[str | Path]) -> Path
     return None
 
 
-def infer_paths(
-    model_path: str | Path,
-    inputs: list[str | Path],
-    out_dir: str | Path,
-    arch: str = "NERVE",
-    scale: int = 2,
-    device: str = "cuda",
-    tile: int = 0,
-    overlap: int = 16,
-    suffix: str | None = None,
-    skip_existing: bool = False,
-    colorfix: bool = False,
-    on_progress: Callable[[int, int, Path], None] | None = None,
-) -> InferResult:
-    """Run inference on files and/or folders; outputs go to ``out_dir``.
+def _make_runner(model_path: str | Path, arch: str, scale: int, device: str,
+                 overlap: int) -> tuple[Callable[[int, int, int], int],
+                                        Callable[[np.ndarray, int], np.ndarray]]:
+    """Build (pick_tile, run_one) for the chosen arch.
 
-    ``on_progress(done, total, path)`` fires after each file is processed
-    (including files skipped by ``skip_existing``).
+    ``dnerve`` runs restoration at input resolution on the frozen DINOv2
+    substrate (scale forced to 1, OOM falls back to /14-friendly tiles);
+    every other arch loads through :func:`load_model`.
     """
     if arch.lower() == "dnerve":
-        # Restoration at input resolution on the frozen DINOv2 substrate:
-        # same file walk, a substrate-aware runner, scale fixed to 1.
         import torch
 
         from .dnerve_infer import load_dnerve, run_dnerve
@@ -217,13 +206,11 @@ def infer_paths(
         def run_one(img: np.ndarray, tile_px: int) -> np.ndarray:
             return (_run_tiled(net, img, scale, device, tile_px, overlap)
                     if tile_px else _run_full(net, img, scale, device))
+    return pick_tile, run_one
 
-    model_stem = Path(model_path).stem
-    suffix = suffix or model_stem
-    out_dir = Path(out_dir)
-    outputs: list[Path] = []
-    errors: list[str] = []
 
+def _collect_files(inputs: list[str | Path]) -> tuple[list[Path], list[Path]]:
+    """Expand files and/or folders into (roots, ordered image files)."""
     files: list[Path] = []
     roots: list[Path] = []
     for item in inputs:
@@ -234,6 +221,37 @@ def infer_paths(
         elif p.suffix.lower() in IMG_EXTS:
             roots.append(p)
             files.append(p)
+    return roots, files
+
+
+def infer_paths(
+    model_path: str | Path,
+    inputs: list[str | Path],
+    out_dir: str | Path,
+    arch: str = "NERVE",
+    scale: int = 2,
+    device: str = "cuda",
+    tile: int = 0,
+    overlap: int = 16,
+    suffix: str | None = None,
+    skip_existing: bool = False,
+    colorfix: bool = False,
+    on_progress: Callable[[int, int, Path], None] | None = None,
+) -> InferResult:
+    """Run inference on files and/or folders; outputs go to ``out_dir``.
+
+    ``on_progress(done, total, path)`` fires after each file is processed
+    (including files skipped by ``skip_existing``).
+    """
+    pick_tile, run_one = _make_runner(model_path, arch, scale, device, overlap)
+
+    model_stem = Path(model_path).stem
+    suffix = suffix or model_stem
+    out_dir = Path(out_dir)
+    outputs: list[Path] = []
+    errors: list[str] = []
+
+    roots, files = _collect_files(inputs)
 
     for done, f in enumerate(files, 1):
         try:
@@ -246,7 +264,7 @@ def infer_paths(
                     res = _color_matched(res, img)
                 _save_image(res, dst)
                 outputs.append(dst)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             errors.append(f"{f.name}: {e}")
         if on_progress:
             on_progress(done, len(files), f)

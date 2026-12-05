@@ -54,7 +54,7 @@ class ExportWorker(QThread):
             if made:
                 self.line.emit("exported: " + ", ".join(made))
             self.done.emit(str(self.out_dir), res.safetensors is not None)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.line.emit(f"export failed: {e!r}")
             self.done.emit("", False)
 
@@ -79,7 +79,8 @@ class ExportWindow(QMainWindow):
         self.model_edit.textChanged.connect(lambda _t: self._refresh_validity())
         mb = QPushButton("Browse…")
         mb.clicked.connect(self._browse_model)
-        mrow.addWidget(self.model_edit); mrow.addWidget(mb)
+        mrow.addWidget(self.model_edit)
+        mrow.addWidget(mb)
         form.addRow("Checkpoint", mrow)
 
         self.arch = QComboBox()
@@ -97,14 +98,17 @@ class ExportWindow(QMainWindow):
         self.out_edit.setText(str(self.paths.data / "outputs"))
         ob = QPushButton("Browse…")
         ob.clicked.connect(self._browse_out)
-        orow.addWidget(self.out_edit); orow.addWidget(ob)
+        orow.addWidget(self.out_edit)
+        orow.addWidget(ob)
         form.addRow("Output folder", orow)
 
         self.fp32 = QCheckBox("ONNX fp32")
         self.fp16 = QCheckBox("ONNX fp16")
         self.ncnn = QCheckBox("ncnn (NERVE only)")
         frow = QHBoxLayout()
-        frow.addWidget(self.fp32); frow.addWidget(self.fp16); frow.addWidget(self.ncnn)
+        frow.addWidget(self.fp32)
+        frow.addWidget(self.fp16)
+        frow.addWidget(self.ncnn)
         form.addRow("Formats", frow)
 
         root.addLayout(form)
@@ -112,9 +116,12 @@ class ExportWindow(QMainWindow):
         self.export_btn.setObjectName("primary")
         self.export_btn.clicked.connect(self._export)
         root.addWidget(self.export_btn)
-        self.prog = QProgressBar(); self.prog.setRange(0, 1); self.prog.setValue(0)
+        self.prog = QProgressBar()
+        self.prog.setRange(0, 1)
+        self.prog.setValue(0)
         root.addWidget(self.prog)
-        self.log = QPlainTextEdit(); self.log.setReadOnly(True)
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
         root.addWidget(self.log, 1)
         self.setCentralWidget(central)
         self._refresh_validity()
@@ -127,7 +134,8 @@ class ExportWindow(QMainWindow):
         self.ncnn.setEnabled(self.arch.currentText() == "NERVE")
 
     def _browse_model(self) -> None:
-        p, _ = QFileDialog.getOpenFileName(self, "Checkpoint", filter="Models (*.safetensors *.pth)")
+        p, _ = QFileDialog.getOpenFileName(
+            self, "Checkpoint", filter="Models (*.safetensors *.pth)")
         if p:
             self.model_edit.setText(p)
             self._refresh_validity()

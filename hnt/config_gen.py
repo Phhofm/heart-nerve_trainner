@@ -16,7 +16,8 @@ from typing import Any
 
 import yaml
 
-from .degradation import DEFAULT_OTF_PRESET, get as get_deg
+from .degradation import DEFAULT_OTF_PRESET
+from .degradation import get as get_deg
 from .paths import find_repo
 from .presets import ARCH, DataMode, Model, Profile
 
@@ -40,7 +41,7 @@ _TEMPLATES: dict[tuple[str, str, str], list[str]] = {
 
 # Modern-perceptual loss stack: pixel/structure + ConvNeXt perceptual + frequency + hinge GAN
 # with an R3GAN-style spectral-norm discriminator. Weights are STARTING POINTS (tune).
-def _apply_modern(cfg: dict[str, Any], req: "TrainRequest") -> None:
+def _apply_modern(cfg: dict[str, Any], req: TrainRequest) -> None:
     cfg["network_d"] = {"type": "r3gandisc", "num_feat": 48}
     cfg["train"]["losses"] = [
         {"type": "mssimloss", "loss_weight": 0.5},
@@ -129,7 +130,8 @@ def _synth_paired(req: TrainRequest) -> dict[str, Any]:
             "optim_g": {"type": "AdamW", "lr": req.lr or 2e-4, "weight_decay": 0,
                         "betas": [0.9, 0.99]},
             "scheduler": {"type": "MultiStepLR",
-                          "milestones": [int(req.iters * 0.5), int(req.iters * 0.75)], "gamma": 0.5},
+                          "milestones": [int(req.iters * 0.5), int(req.iters * 0.75)],
+                          "gamma": 0.5},
             "total_iter": req.iters, "warmup_iter": -1,
             "losses": [{"type": "charbonnierloss", "loss_weight": 1.0}],
         },

@@ -15,10 +15,9 @@ from pathlib import Path
 import numpy as np
 import torch
 from huggingface_hub import hf_hub_download
-from PIL import Image
-from torch.nn import functional as F  # noqa: N812
+from torch.nn import functional as F
 
-from .dnerve_arch import DnervDecoder, load_dnerve_decoder
+from .dnerve_arch import load_dnerve_decoder
 
 SUBSTRATE_REPO = "Phips/D-NERVE"
 SUBSTRATE_FILE = "substrate/dinov2_vitl14_pretrain.pth"

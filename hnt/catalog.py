@@ -31,7 +31,7 @@ class CatalogEntry:
     sha256: str | None = None
 
     @classmethod
-    def from_dict(cls, data: dict) -> "CatalogEntry":
+    def from_dict(cls, data: dict) -> CatalogEntry:
         missing = REQUIRED - data.keys()
         if missing:
             raise ValueError(f"missing fields: {sorted(missing)}")
@@ -86,7 +86,9 @@ def verify_file(path: str | Path, sha256: str | None) -> bool | None:
             h.update(chunk)
     return h.hexdigest() == sha256.lower()
 
-from huggingface_hub import hf_hub_download
+# Lazy on purpose: huggingface_hub is a heavy import and catalog listing
+# never downloads — only resolve_model() does.
+from huggingface_hub import hf_hub_download  # noqa: E402
 
 
 def resolve_model(entry: CatalogEntry, cache_dir: str | Path) -> Path:

@@ -37,6 +37,31 @@ images and videos **bigger and sharper** using your own photos.
 > Built on the open-source [traiNNer-redux](https://github.com/the-database/traiNNer-redux)
 > engine. The app sets everything up in its own folder; your system Python is never touched.
 
+## The BODY model family
+
+The app ships more than one kind of upscaler — the model pickers include
+the whole family:
+
+| Model | What it's for |
+|---|---|
+| **NERVE** | The lightweight realtime tier — fast upscaling up to big sizes |
+| **HEART** | The offline quality tier — slower, best detail for photos |
+| **PULSE / PULSE_fast** | Trains from paired LR/HR folders (needs clean pairs; no auto-degradation) |
+| **T-NERVE** | Video specialist — a 13-frame temporal window, cut-safe, no ghosting |
+| **D-NERVE** | Restoration for badly damaged images (heavy compression, noise, artifacts) |
+
+- **Video with T-NERVE** — the Video window runs every model on a clip with
+  audio kept. With T-NERVE it also applies the **motion-adaptive blend**
+  (set **blend: Auto**): fast motion falls back to crisp single-frame
+  results, calm scenes use the full temporal window — nothing smears.
+- **Restoration with D-NERVE** — pick the `dnerve` arch for badly damaged
+  inputs; it repairs at the input resolution instead of upscaling, with an
+  optional color-match guard.
+- **Export / Convert window** — turn any training checkpoint into
+  `.safetensors`, ONNX fp32/fp16 (+ ncnn for NERVE) without training.
+- **Existing runs** — the training window lists every run on disk with its
+  checkpoints; resume a run, export one of its iterations, or archive it.
+
 ## Download
 
 | Your system | Get |
@@ -107,13 +132,13 @@ Profiles: **Fidelity** (clean, default), **Perceptual** (sharper textures), **Re
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev,train]"
 
-pytest -q          # 180+ tests (configs, inference, video, runs, GUI smoke)
+pytest -q          # 210+ tests (configs, inference, video, runs, GUI smoke)
 python app.py      # launch the GUI
 hnt detect         # print detected hardware
 hnt selftest       # end-to-end: train → validate → save → export
 ```
 
-- **CI** runs the full test suite on every push and pull request
+- **CI** runs lint and the full test suite on every push and pull request
   (`.github/workflows/ci.yml`).
 - **Releases** are built by `.github/workflows/build-release.yml` on a `v*` tag:
   portable Linux bundle + AppImage + Windows installer.

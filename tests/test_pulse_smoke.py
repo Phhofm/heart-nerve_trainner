@@ -1,15 +1,14 @@
 """PULSE_fast smoke test: bundled paired stub → train → val → checkpoint → export."""
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
 
 pytest.importorskip("torch")
 
-from hnt.paths import Paths, find_repo  # noqa: E402
-from hnt.selftest import run_selftest  # noqa: E402
+from hnt.paths import Paths, find_repo
+from hnt.selftest import run_selftest
 
 
 @pytest.mark.slow

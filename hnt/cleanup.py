@@ -57,7 +57,7 @@ def cleanup_runs(paths: Paths, protected_outputs: list[Path] | None = None,
     if experiments.is_dir():
         targets += [d for d in experiments.iterdir() if d.is_dir()]
     if paths.runs.is_dir():
-        targets += [d for d in paths.runs.iterdir()]
+        targets += list(paths.runs.iterdir())
 
     freed = 0
     removed: list[str] = []

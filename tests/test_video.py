@@ -455,7 +455,7 @@ def test_infer_video_temporal_blend_toward_static_on_motion(tmp_path: Path):
 
     frames = [_flat(10), _flat(10), _flat(10), _flat(200), _flat(200), _flat(200)]
     raw = b"".join(f.tobytes() for f in frames)
-    factory, fakes = _fake_decoders(raw, raw)
+    factory, _ = _fake_decoders(raw, raw)
     encoder = FakeProcess()
 
     def window_fn(window: list[np.ndarray], center: int) -> np.ndarray:

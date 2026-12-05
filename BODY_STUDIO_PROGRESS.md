@@ -414,10 +414,146 @@ torchless env, 1 failure, and a suite-hanging UI test).
 
 Still open (triage queue): first-party SonarQube findings (26 HIGH /
 28 MED / 18 LOW — S3776 complexity refactors ×~10 need design care,
-S1244 float-equality ×7 need per-site judgment), CI lint job (ruff
-currently reports ~320 findings repo-wide — config first, then a
-sweep), `main_window.py` (1302 lines) refactor when UI work continues,
-AppImage `continue-on-error` visibility.
+S1244 float-equality ×7 need per-site judgment), mypy 30 HIGH-tier type
+findings, coverage for `hardware.py` / `downloader.py` / `cli.py`,
+docs gap (PULSE/video/T-NERVE/D-NERVE/viewer/export),
+`main_window.py` (1302 lines) refactor when UI work continues.
+~~CI lint job (ruff)~~ and ~~AppImage `continue-on-error` visibility~~
+done 2026-11-30, below.
+
+
+## Security + lint batch (2026-11-30, agent session while T-HEART trains)
+
+- **Security fix (the pending `weights_only` decision)**:
+  `hnt/infer.py` loaded user-pointed `.pth` files with
+  `weights_only=False` — arbitrary code execution from a crafted
+  checkpoint. Now `weights_only=True` (secure by default): plain state
+  dicts still load (roundtrip test builds a real NERVE arch on CPU),
+  crafted pickle payloads are rejected AND never execute
+  (`tests/test_infer_load_safety.py`, torch-gated; the poison payload
+  carries a `__reduce__` side-effect marker proving non-execution).
+  Verified in the training venv (torch 2.11); safetensors path
+  unchanged — that remains the shipped format.
+- **AppImage failure visibility** (`build-release.yml`): the
+  `continue-on-error` AppImage step now has an id plus an always-run
+  status step that emits a `::warning::` and a job-summary line when
+  the build fails, so a release shipping tar.gz-only is visible while
+  the portable artifact still uploads.
+- **Ruff config is now project-canonical** (`pyproject.toml`
+  `[tool.ruff]`): E,F,W,I,B,UP,SIM,C4,PERF,RUF at line-length 100;
+  `packaging/vendor` + `docs` excluded; `theme.py` E501 per-file
+  ignored (the stylesheet is one f-string of one-rule-per-line CSS —
+  wrapping would inject characters into the generated stylesheet);
+  RUF001/2/3 ignored (intentional unicode typography in user-facing
+  strings). Project config overrides user-level all-rules configs, so
+  local and CI agree.
+- **Full lint sweep, 320 findings → 0**: safe autofix pass (import
+  order, stale noqa, unused imports), 15 small semantic fixes (unused
+  unpacks → `_`, `contextlib.suppress` conversions, `l` → `lbl` rename
+  in `_metric`, `dict()` → literals, PERF401 comprehensions in
+  `scenes.py`/`temporal.py`, deliberate-lazy `catalog.py` import noqa),
+  the 103 E702 semicolon statements in the UI files split by a
+  tokenize-based depth-0 splitter (only real statement separators —
+  strings/f-strings are single tokens), and 39 E501 wraps.
+- **CI lint job** added (`ci.yml` runs `ruff check .`; `ruff>=0.17`
+  added to dev extras).
+- Suite: **182 passed / 8 skipped** (the extra skip is the new
+  torch-gated safety file; CI parity preserved). No UI behavior
+  changed — formatting and idempotent refactors only.
+
+
+## Coverage batch (2026-11-30, continued)
+
+- **Downloader lane covered** (`tests/test_downloader.py`, 7 tests):
+  Lucid path layout, `huggingface://` URL split (incl. multi-segment
+  repos), local-path/None passthrough, bad-URL `ValueError`, and the
+  `download_lucid` log/dest contract — hub calls monkeypatched, no
+  network.
+- **Hardware module**: the onboarding "zero coverage" note was stale —
+  `tests/test_hardware.py` already had 6 committed heuristic/quiet
+  tests. Merged rather than replaced (an overwrite briefly dropped 6
+  passing tests — caught by suite-total arithmetic, restored): the
+  file now carries 12 tests, adding the nvidia-smi CSV parsing surface
+  (MiB→GiB, older-driver fallback dropping compute_cap, both-fail →
+  [], malformed lines skipped, bad VRAM → 0.0, multi-GPU order) and
+  `summary()` formatting. No real GPU touched.
+- **CLI parser covered** (`tests/test_cli.py`, 16 tests): every
+  subcommand parses and dispatches, config defaults, check-dataset
+  OTF/scale-4 defaults, T-NERVE video defaults (clip 13 / dim 64 /
+  blocks 24 / blend off), arch choices (dnerve/tnerve), and the
+  SystemExit paths (no subcommand, missing required args, --version).
+- Suite: **212 passed / 8 skipped**, ruff clean.
+
+
+## Complexity batch (2026-11-30, continued; triaged from the saved
+## sonarless report — no re-scan while the training window is open)
+
+- **All five first-party S3776 HIGH sites refactored** (behavior-
+  preserving; suite green after each):
+  - `hnt/hardware.py` `_nvidia_smi_query` (18) → `_query_smi` +
+    `_parse_gpu` (guarded by the new CSV-parse tests).
+  - `hnt/dataset_check.py` `check_dataset` (18) → paired-mode block
+    extracted to `_check_paired`.
+  - `hnt/infer.py` `infer_paths` (37, the worst) → `_make_runner`
+    (arch split + tile/run closures) + `_collect_files` (file walk);
+    `infer_paths` is now pure orchestration.
+  - `hnt/selftest.py` `run_selftest` (18) → `_selftest_data` (bundled
+    demo resolution, incl. the missing-data failure paths) and
+    `_export_smoke` (the export-chain failure mapping).
+  - `hnt/exporter.py` `export_checkpoint` (22) → `_export_onnx_stage`
+    + `_export_ncnn_stage`; also `model.lower() in (…)` for the PULSE
+    pair check.
+- **S1244 float-equality (5 sites) triaged as designed-exact checks**:
+  `luma_diff(x, x) == 0.0` (identical inputs → exact zero by
+  construction), `motion_weight` ramp endpoints (literal clamps), and
+  an integer-valued batch comparison. Marked `# NOSONAR(S1244)` with
+  the reason inline rather than weakening the assertions.
+- **Verification caveat**: the refactors are structural and each
+  resulting function is well under the 15-complexity threshold by
+  inspection, but the fresh sonarless re-scan to confirm the zero is
+  deferred until the T-HEART training window closes (Docker scan is a
+  RAM-heavy job; one-heavy-job rule).
+
+
+## Docs batch (2026-11-30, continued)
+
+- The docs gap from the onboarding sweep is closed at the feature
+  level: README gains "The BODY model family" (NERVE/HEART/PULSE/
+  T-NERVE/D-NERVE table + video-blend, restoration, Export/Convert,
+  Existing-runs bullets, no private-repo links), the docs site gains a
+  "#family" Models section reusing the existing chip styles with a nav
+  link, and the stale dev-block bits were fixed (test count 180+ →
+  210+, CI now described as lint + tests). HTML nesting validated;
+  suite 212 passed / 8 skipped; ruff clean.
+- Still open: mypy 30 HIGH-tier type findings, `main_window.py`
+  refactor (deferred until a feature change touches it), sonarless
+  re-scan (deferred to the post-training window).
+
+
+## mypy batch + setup-gate crash fix (2026-11-30, continued)
+
+- **Real bug found and fixed (TDD)**: the GUI setup gate passed a bare
+  `Path` (`self.paths.data`) into `bootstrap(paths: Paths)`, which
+  reads `paths.venv` — GUI setup would have died with AttributeError
+  inside the worker's try/except (masked as a generic failure message).
+  The existing UI test masked it with a fake worker. Now: SetupModal/
+  SetupWorker take the full `Paths` object, the worker rejects a bare
+  Path with a clear TypeError at construction, and main_window passes
+  `self.paths`. Contract tests added (rejects bare Path; modal feeds
+  its Paths through the spy worker).
+- **All 23 first-party mypy errors fixed** (was "30 HIGH-tier" in the
+  queue; several were already stale): video.py's `ProcessFactory`
+  returned `object` (root of ~12 union-attr errors — now
+  `Popen[bytes]` with a `_stream()` narrowing helper), tuple-arity and
+  dict-value annotations in bootstrap/presets/tnerve_arch, class-level
+  `_catalog_worker`/`_warmstart_path` annotations replacing the
+  getattr pattern, `match_input_for_output` widened to `Sequence`,
+  `run_selftest` typed with the shared `Model` alias, a loop-variable
+  shadowing fix in the degradation combo.
+- **`[tool.mypy]` pinned** in pyproject.toml (ignore_missing_imports
+  for the torchless env's stub noise; vendor/docs excluded) —
+  `mypy hnt/` is now reproducible: **0 issues in 44 files**.
+- Suite: **214 passed / 8 skipped** (+2 contract tests), ruff clean.
 
 Confirmed defects (deep run + repo sweep, each evidence-checked):
 

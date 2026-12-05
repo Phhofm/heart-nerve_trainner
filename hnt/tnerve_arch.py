@@ -22,8 +22,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from torch import Tensor, nn
-from torch.nn import functional as F  # noqa: N812
+from torch.nn import functional as F
 from traiNNer.archs.nerve_arch import NerveBlock
 from traiNNer.utils.icnr import icnr_reinit
 
@@ -32,7 +34,7 @@ class TNerve(nn.Module):
     """5x5 stem over T stacked frames -> NERVE blocks -> PixelShuffle head
     -> + bicubic(center frame). Input (B, T, C, H, W), output HR center."""
 
-    hyperparameters = {}  # noqa: RUF012
+    hyperparameters: dict[str, Any] = {}  # noqa: RUF012
 
     def __init__(
         self,

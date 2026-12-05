@@ -48,7 +48,7 @@ def _nerve_arch_from_checkpoint(checkpoint: Path) -> tuple[int, int]:
             blocks = {int(k.split(".")[1]) for k in keys if k.startswith("blocks.")}
             n_blocks = max(blocks) + 1 if blocks else 16
         return dim, n_blocks
-    except Exception:  # noqa: BLE001
+    except Exception:
         return 48, 16
 
 
@@ -59,7 +59,7 @@ def _embed_onnx(src: Path, dst: Path) -> str | None:
 
         onnx.save_model(onnx.load(str(src)), str(dst), save_as_external_data=False)
         return None
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         try:
             if src != dst:
                 shutil.copy2(src, dst)
@@ -78,7 +78,7 @@ def _export_onnx_nerve(
         return None, ["nerve onnx exporter not found (scripts/nerve/export_dynamic.py)"]
     dim, n_blocks = _nerve_arch_from_checkpoint(checkpoint)
     tmp = out_dir / "_nerve_onnx"
-    rc, log = _run(
+    _, log = _run(
         [py, str(script), "--checkpoint", str(checkpoint),
          "--scale", str(scale), "--dim", str(dim), "--n-blocks", str(n_blocks),
          "--out-root", str(tmp)],
@@ -127,7 +127,7 @@ def _export_ncnn_nerve(
     """Convert NERVE → ncnn via TorchScript + pnnx, then verify parity."""
     script = Path(__file__).with_name("_ncnn_export.py")
     sub = out_dir / f"NERVE_{scale}x_{stem}_ncnn"
-    rc, log = _run(
+    _, log = _run(
         [py, str(script), "--checkpoint", str(checkpoint),
          "--scale", str(scale), "--out-dir", str(sub),
          "--name", f"NERVE_{scale}x_{stem}", "--verify"],
@@ -157,6 +157,43 @@ def _to_fp16(src: Path, dst: Path, py: str) -> str | None:
     return None if rc == 0 and dst.is_file() else f"onnx fp16 conversion failed: {log}"
 
 
+def _export_onnx_stage(repo: Path, checkpoint: Path, out_dir: Path, model: str,
+                       scale: int, stem: str, py: str, fp32: bool, fp16: bool,
+                       res: ExportResult) -> None:
+    """ONNX — via the model's own exporter (fp32 first, then optional fp16)."""
+    onnx_fp32 = None
+    if fp32 or fp16:
+        if model.lower() in ("pulse", "pulse_fast"):
+            onnx_fp32, errs = _export_onnx_pulse(repo, checkpoint, out_dir, stem, scale, py)
+        elif model == "NERVE":
+            onnx_fp32, errs = _export_onnx_nerve(repo, checkpoint, out_dir, stem, scale, py)
+        else:
+            onnx_fp32, errs = _export_onnx_heart(repo, checkpoint, out_dir, stem, scale, py)
+        res.errors.extend(errs)
+    if onnx_fp32 is None:
+        return
+    if fp32:
+        res.onnx_fp32 = onnx_fp32
+    if fp16:
+        dst16 = out_dir / f"{model}_{scale}x_{stem}_fp16.onnx"
+        err = _to_fp16(onnx_fp32, dst16, py)
+        if err:
+            res.errors.append(err)
+        else:
+            res.onnx_fp16 = dst16
+
+
+def _export_ncnn_stage(repo: Path, checkpoint: Path, out_dir: Path, model: str,
+                       scale: int, stem: str, py: str, res: ExportResult) -> None:
+    """ncnn — NERVE only (HEART's fused SDPA can't convert)."""
+    if model != "NERVE":
+        res.errors.append("ncnn is NERVE-only")
+        return
+    sub, errs = _export_ncnn_nerve(repo, checkpoint, out_dir, stem, scale, py)
+    res.errors.extend(errs)
+    res.ncnn_dir = sub
+
+
 def export_checkpoint(
     repo: Path, checkpoint: Path, out_dir: Path, model: str, scale: int,
     *, fp32: bool = True, fp16: bool = True, ncnn: bool = False,
@@ -176,33 +213,8 @@ def export_checkpoint(
     except OSError as e:
         res.errors.append(f"safetensors copy failed: {e}")
 
-    # 2. ONNX — via the model's own exporter (fp32 first, then optional fp16).
-    onnx_fp32 = None
-    if fp32 or fp16:
-        if model.lower() == "pulse" or model.lower() == "pulse_fast":
-            onnx_fp32, errs = _export_onnx_pulse(repo, Path(checkpoint), out_dir, stem, scale, py)
-        elif model == "NERVE":
-            onnx_fp32, errs = _export_onnx_nerve(repo, Path(checkpoint), out_dir, stem, scale, py)
-        else:
-            onnx_fp32, errs = _export_onnx_heart(repo, Path(checkpoint), out_dir, stem, scale, py)
-        res.errors.extend(errs)
-    if onnx_fp32 is not None:
-        if fp32:
-            res.onnx_fp32 = onnx_fp32
-        if fp16:
-            dst16 = out_dir / f"{model}_{scale}x_{stem}_fp16.onnx"
-            err = _to_fp16(onnx_fp32, dst16, py)
-            if err:
-                res.errors.append(err)
-            else:
-                res.onnx_fp16 = dst16
-
-    # 3. ncnn — NERVE only (HEART's fused SDPA can't convert).
+    checkpoint = Path(checkpoint)
+    _export_onnx_stage(repo, checkpoint, out_dir, model, scale, stem, py, fp32, fp16, res)
     if ncnn:
-        if model == "NERVE":
-            sub, errs = _export_ncnn_nerve(repo, Path(checkpoint), out_dir, stem, scale, py)
-            res.errors.extend(errs)
-            res.ncnn_dir = sub
-        else:
-            res.errors.append("ncnn is NERVE-only")
+        _export_ncnn_stage(repo, checkpoint, out_dir, model, scale, stem, py, res)
     return res
