@@ -18,9 +18,13 @@ def luma_diff(prev: np.ndarray, cur: np.ndarray) -> float:
         raise ValueError(
             f"frame shapes differ: {prev.shape} vs {cur.shape}"
         )
+    if np.issubdtype(prev.dtype, np.integer) != np.issubdtype(
+        cur.dtype, np.integer
+    ):
+        raise ValueError(f"frame dtypes differ: {prev.dtype} vs {cur.dtype}")
     a = prev.astype(np.float64)
     b = cur.astype(np.float64)
-    if a.max() > 1.5:  # uint8 -> [0, 1]
+    if np.issubdtype(prev.dtype, np.integer):
         a = a / 255.0
         b = b / 255.0
     ya = 0.299 * a[..., 0] + 0.587 * a[..., 1] + 0.114 * a[..., 2]
@@ -49,7 +53,13 @@ def blend_frames(temporal: np.ndarray, static: np.ndarray,
         return static
     a = temporal.astype(np.float64)
     b = static.astype(np.float64)
-    if a.max() > 1.5:
+    if np.issubdtype(temporal.dtype, np.integer) != np.issubdtype(
+        static.dtype, np.integer
+    ):
+        raise ValueError(
+            f"frame dtypes differ: {temporal.dtype} vs {static.dtype}"
+        )
+    if np.issubdtype(temporal.dtype, np.integer):
         a = a / 255.0
         b = b / 255.0
         out = a * (1.0 - w) + b * w

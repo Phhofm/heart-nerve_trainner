@@ -35,3 +35,18 @@ def test_blend_endpoints_and_mix() -> None:
     assert 115 <= int(mid[0, 0, 0]) <= 125  # uint8 mix lands near (40+200)/2
     with pytest.raises(ValueError):
         blend_frames(t, np.zeros((2, 2, 3), np.uint8), 0.5)
+
+
+class TestScaleEdgeCases:
+    def test_blend_all_black_uint8_returns_uint8_midpoint(self) -> None:
+        """max()-based scale guessing misreads all-black uint8 frames as
+        [0,1] floats; dtype-based normalization must not."""
+        from hnt.blend import blend_frames, luma_diff
+
+        t = np.zeros((4, 4, 3), dtype=np.uint8)
+        s = np.full((4, 4, 3), 255, dtype=np.uint8)
+        out = blend_frames(t, s, 0.5)
+        assert out.dtype == np.uint8
+        assert 100 <= int(out[0, 0, 0]) <= 155
+        # luma_diff must not crash or mis-scale either
+        assert luma_diff(t, s) == pytest.approx(1.0)
